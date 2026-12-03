@@ -18,10 +18,16 @@ dependencies {
     }
     implementation("org.fxmisc.richtext:richtextfx:0.11.7")
     testImplementation("org.testfx:testfx-junit5:4.0.18")
+    testImplementation("org.hamcrest:hamcrest:2.1") // FxRobot signatures reference Matcher
 }
 
 application {
     mainClass = "io.github.alenewport.silicon.app.Launcher"
     applicationName = "Silicon"
     applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
+}
+
+tasks.test {
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+    systemProperty("testfx.robot", "glass")
 }
