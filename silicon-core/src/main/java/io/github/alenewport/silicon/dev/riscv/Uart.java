@@ -11,8 +11,9 @@ import java.util.function.IntConsumer;
 /**
  * A 16550-compatible register subset, byte-wide registers at offsets 0-7. Transmission is
  * instantaneous (THR is always empty); received bytes come from the host via {@link #receive}.
- * Transmitted bytes go to an optional listener and to a bounded output buffer. No host I/O. The
- * output buffer is machine state: snapshots save and restore it, the listener is not.
+ * Transmitted bytes go to an optional listener and to a bounded output buffer that keeps the newest
+ * bytes. No host I/O. The output buffer is machine state: snapshots save and restore it, the listener
+ * is not.
  *
  * <pre>
  * 0 RBR (read) / THR (write) / DLL when LCR.DLAB=1
@@ -40,7 +41,7 @@ public final class Uart implements Device, Stateful {
 
     public Uart() { this(DEFAULT_OUTPUT_LIMIT); }
 
-    /** @param outputLimit maximum bytes kept in the output buffer; further bytes are dropped (and counted). */
+    /** @param outputLimit maximum bytes kept in the output buffer; when it is full the oldest half is dropped (and counted). */
     public Uart(int outputLimit) { this.outputLimit = outputLimit; }
 
     @Override public String name() { return "uart"; }
@@ -57,7 +58,7 @@ public final class Uart implements Device, Stateful {
 
     public void setTransmitListener(IntConsumer l) { transmitListener = l; }
 
-    /** Returns and clears everything the guest transmitted (up to the output limit). */
+    /** Returns and clears what the guest transmitted (the newest bytes, up to the output limit). */
     public byte[] takeOutput() {
         byte[] b = output();
         outLen = 0;
@@ -117,8 +118,10 @@ public final class Uart implements Device, Stateful {
     private void transmit(int b) {
         if (transmitListener != null) transmitListener.accept(b);
         if (outLen >= outputLimit) {
-            droppedOutput++;
-            return;
+            int drop = outLen - outputLimit / 2;
+            System.arraycopy(out, drop, out, 0, outLen - drop);
+            outLen -= drop;
+            droppedOutput += drop;
         }
         if (outLen == out.length) out = Arrays.copyOf(out, (int) Math.min(outputLimit, 2L * out.length));
         out[outLen++] = (byte) b;

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import io.github.alenewport.silicon.dev.IrqLine;
 import io.github.alenewport.silicon.mem.MemoryAccessException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -152,6 +153,17 @@ class DevicesTest {
         for (int i = 0; i < 5; i++) uart.write(0, 1, 'a');
         assertEquals(3, uart.takeOutput().length);
         assertEquals(2, uart.droppedOutput());
+    }
+
+    @Test
+    void uartKeepsTheNewestOutputWhenFull() {
+        Uart uart = new Uart();
+        for (int i = 0; i <= Uart.DEFAULT_OUTPUT_LIMIT; i++) uart.write(0, 1, 'x');
+        for (char c : "$ ".toCharArray()) uart.write(0, 1, c);
+        String out = new String(uart.output(), StandardCharsets.ISO_8859_1);
+        assertTrue(out.endsWith("x$ "), out.substring(Math.max(0, out.length() - 8)));
+        assertTrue(out.length() <= Uart.DEFAULT_OUTPUT_LIMIT);
+        assertEquals(Uart.DEFAULT_OUTPUT_LIMIT + 3L, out.length() + uart.droppedOutput());
     }
 
     // ---- syscon ----
