@@ -2,6 +2,7 @@ package io.github.alenewport.silicon.dev.riscv;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import io.github.alenewport.silicon.dev.IrqLine;
 import io.github.alenewport.silicon.mem.MemoryAccessException;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,7 +67,7 @@ class DevicesTest {
     @Test
     void clintHasPerHartMsipAndMtimecmp() {
         List<Boolean> s1 = new ArrayList<>(), t0 = new ArrayList<>(), t1 = new ArrayList<>();
-        Clint c = new Clint(new Clint.Line[] {l -> { }, s1::add}, new Clint.Line[] {t0::add, t1::add});
+        Clint c = new Clint(new IrqLine[] {l -> { }, s1::add}, new IrqLine[] {t0::add, t1::add});
         assertEquals(2, c.harts());
         c.write(Clint.MSIP + 4, 4, 1);
         assertTrue(s1.getLast());
