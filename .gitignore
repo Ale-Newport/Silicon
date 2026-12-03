@@ -1,0 +1,41 @@
+# Build output
+build/
+out/
+.gradle/
+*.class
+hs_err_pid*.log
+replay_pid*.log
+*.jfr
+
+# IDEs and OS files
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+.DS_Store
+
+# Local-only material (agent config, notes, launch drafts, backups)
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.cursor/
+.aider*
+.codex/
+.local/
+LAUNCH*.md
+launch/
+docs/launch/
+*.bak
+*.orig
+
+# Secrets
+.env
+.env.*
+*.pem
+*.p12
+*.key
+*.keystore
+*.mobileprovision
