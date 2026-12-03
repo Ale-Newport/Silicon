@@ -21,7 +21,7 @@ class OptimizerTest {
             new Optimizer.Options(false, false, false, false, false, false, true));
 
     private static Cc.Outcome run(String src, Optimizer.Options o) {
-        return Cc.run(Cc.ir(new SiliconC.Options(o), src), "main");
+        return Cc.run(Cc.ir(new SiliconC.Options(o, null), src), "main");
     }
 
     @Property(tries = 250)

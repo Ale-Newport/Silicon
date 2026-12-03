@@ -169,7 +169,7 @@ class FrontEndTest {
                 struct node n2 = {2, 0};
                 struct node n1 = {1, &n2};
                 int* pp = &prims[2];
-                int (*fp)(int) = putc;
+                int (*fptr)(int) = putc;
                 int sum(int n, ...) { uint* ap = va_start(); int s = 0; while (n--) s += (int)*ap++; return s; }
                 int loop() { while (1) { } }
                 int sw(int x) { switch (x) { case 1: return 1; default: return 2; } }
