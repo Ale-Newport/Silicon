@@ -94,6 +94,8 @@ class FrontEndTest {
         err("int f() { return " + "(".repeat(5000) + "1" + ")".repeat(5000) + "; }", "nesting too deep");
         err("int f() { " + "{".repeat(5000) + "}".repeat(5000) + " }", "nesting too deep");
         err("int f() { return " + "-".repeat(5000) + "1; }", "nesting too deep");
+        err("int f() { int x = 1; return x" + "+x".repeat(5000) + "; }", "nesting too deep");
+        err("int f() { int x = 1; return x" + "++".repeat(50000) + "; }", "nesting too deep");
     }
 
     @Property(tries = 300)

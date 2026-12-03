@@ -490,12 +490,19 @@ final class Parser {
 
     private Expr binary(int minPrec) {
         Expr l = unary();
-        while (true) {
-            Token t = cur();
-            Integer prec = t.kind() == Token.Kind.PUNCT ? PREC.get(t.text()) : null;
-            if (prec == null || prec < minPrec) return l;
-            next();
-            l = new Binary(t.pos(), t.text(), l, binary(prec + 1));
+        int chain = 0; // each operator nests the tree one level deeper
+        try {
+            while (true) {
+                Token t = cur();
+                Integer prec = t.kind() == Token.Kind.PUNCT ? PREC.get(t.text()) : null;
+                if (prec == null || prec < minPrec) return l;
+                next();
+                chain++;
+                enter();
+                l = new Binary(t.pos(), t.text(), l, binary(prec + 1));
+            }
+        } finally {
+            depth -= chain;
         }
     }
 
@@ -538,28 +545,35 @@ final class Parser {
     }
 
     private Expr postfix(Expr e) {
-        while (true) {
-            Token t = cur();
-            if (t.is("[")) {
-                next();
-                Expr i = expr();
-                expect("]");
-                e = new Index(t.pos(), e, i);
-            } else if (t.is("(")) {
-                next();
-                List<Expr> args = new ArrayList<>();
-                if (!at(")")) {
-                    do args.add(assign()); while (accept(","));
-                }
-                expect(")");
-                e = new Call(t.pos(), e, args);
-            } else if (t.is(".") || t.is("->")) {
-                next();
-                e = new Member(t.pos(), e, expectIdent("field name"), t.is("->"));
-            } else if (t.is("++") || t.is("--")) {
-                next();
-                e = new Postfix(t.pos(), t.text(), e);
-            } else return e;
+        int chain = 0; // like binary operators, each postfix operator nests the tree one level deeper
+        try {
+            while (true) {
+                Token t = cur();
+                if (t.is("[")) {
+                    next();
+                    Expr i = expr();
+                    expect("]");
+                    e = new Index(t.pos(), e, i);
+                } else if (t.is("(")) {
+                    next();
+                    List<Expr> args = new ArrayList<>();
+                    if (!at(")")) {
+                        do args.add(assign()); while (accept(","));
+                    }
+                    expect(")");
+                    e = new Call(t.pos(), e, args);
+                } else if (t.is(".") || t.is("->")) {
+                    next();
+                    e = new Member(t.pos(), e, expectIdent("field name"), t.is("->"));
+                } else if (t.is("++") || t.is("--")) {
+                    next();
+                    e = new Postfix(t.pos(), t.text(), e);
+                } else return e;
+                chain++;
+                enter();
+            }
+        } finally {
+            depth -= chain;
         }
     }
 
