@@ -75,13 +75,13 @@ class ElaboratorTest {
 
     @Test
     void longInverterChainElaboratesQuickly() {
-        int n = 20_001;  // odd, so the output is the inverted input
+        int n = 100_001;  // odd, so the output is the inverted input
         Project p = new Project("chain");
         Schematic s = p.addCircuit(new Schematic("chain"));
         s.add(new Part("in", PartLibrary.PIN_IN, new Point(-12, 0)).set("label", "in"));  // pin at (-10, 0)
         s.wire(-10, 0, 0, 0);
         for (int i = 0; i < n; i++) {
-            s.add(new Part("g" + i, "NOT", new Point(10 * i, -1)));  // in (10i, 0), out (10i + 3, 0)
+            s.parts().add(new Part("g" + i, "NOT", new Point(10 * i, -1)));  // in (10i, 0), out (10i + 3, 0); ids are unique
             s.wire(10 * i + 3, 0, 10 * i + 10, 0);
         }
         s.add(new Part("out", PartLibrary.PIN_OUT, new Point(10 * n, 0)).set("label", "out"));
