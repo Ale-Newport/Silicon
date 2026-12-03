@@ -38,7 +38,7 @@ public final class SiliconOs {
     public static final int DISK_SECTORS = 8192, DIR_SECTORS = 8;
 
     /** User programs installed on the disk; the kernel starts {@code shell} as process 1. */
-    public static final List<String> PROGRAMS = List.of("shell", "hello", "spin", "fault", "errtest");
+    public static final List<String> PROGRAMS = List.of("shell", "hello", "spin", "fault", "errtest", "gui");
     /** Plain files copied to the disk from {@code silicon/os/files/}. */
     public static final List<String> FILES = List.of("readme.txt");
 
@@ -69,6 +69,7 @@ public final class SiliconOs {
     /** A user program as an ELF executable. */
     public static byte[] program(String name) {
         List<String> sc = new ArrayList<>(USER_SOURCES);
+        if (name.equals("gui")) sc.add("user/font.sc");
         sc.add("user/" + name + ".sc");
         return ElfWriter.executable(build(name, sc, List.of("user/crt0.s"), false, USER_BASE));
     }
