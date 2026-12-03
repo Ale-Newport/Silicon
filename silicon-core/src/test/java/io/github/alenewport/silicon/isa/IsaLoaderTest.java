@@ -67,6 +67,12 @@ class IsaLoaderTest {
     }
 
     @Test
+    void hugeBitIndexIsAnErrorNotACrash() {
+        String j = OK.replace("\"bits\": \"15:12\", \"kind\": \"opcode\" },\n", "\"bits\": \"99999999999:12\", \"kind\": \"opcode\" },\n");
+        expect(j, "\"99999999999:12\"", "bits must look like");
+    }
+
+    @Test
     void fixedValueOverflowsField() {
         String j = OK.replace("\"fixed\": { \"op\": 1 }", "\"fixed\": { \"op\": 16 }");
         expect(j, "\"op\": 16 }", 6, "does not fit the 4-bit field 'op'");
