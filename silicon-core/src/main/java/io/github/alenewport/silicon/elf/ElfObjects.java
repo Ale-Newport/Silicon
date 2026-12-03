@@ -92,7 +92,7 @@ public final class ElfObjects {
         for (int i = 0; i < kept.size(); i++) relocs.add(new ArrayList<>());
         for (SectionHeader sh : shs) {
             if (sh.type() == ElfFile.SHT_REL) throw new ElfException(name + ": SHT_REL section " + sh.name() + " is not supported (RISC-V uses SHT_RELA)");
-            if (sh.type() != ElfFile.SHT_RELA || sh.info() >= shs.size() || secMap[sh.info()] < 0) continue;
+            if (sh.type() != ElfFile.SHT_RELA || Integer.compareUnsigned(sh.info(), shs.size()) >= 0 || secMap[sh.info()] < 0) continue;
             SectionHeader target = shs.get(sh.info());
             for (Rela r : elf.relocations(sh)) {
                 int sym = r.symbol() == 0 ? -1 : symMap[r.symbol()];
