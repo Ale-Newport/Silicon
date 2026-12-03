@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import io.github.alenewport.silicon.schematic.ProjectIO;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -35,6 +36,18 @@ class RecoveryTest {
         assertTrue(mine.orphans().isEmpty(), "this process is alive");
         mine.clear();
         assertFalse(Files.exists(mine.file()));
+    }
+
+    @Test
+    void originalSavedAfterTheAutosaveIsDetected(@TempDir Path dir) throws Exception {
+        Path work = dir.resolve("work.silicon");
+        Files.writeString(work, Document.blank().json());
+        new Recovery(dir, DEAD_PID).write(Document.blank().json(), work);
+        Recovery.Candidate c = new Recovery(dir).orphans().getFirst();
+        Files.setLastModifiedTime(work, FileTime.fromMillis(c.saved().toMillis() - 60_000));
+        assertFalse(c.originalIsNewer());
+        Files.setLastModifiedTime(work, FileTime.fromMillis(c.saved().toMillis() + 60_000));
+        assertTrue(c.originalIsNewer());
     }
 
     @Test
