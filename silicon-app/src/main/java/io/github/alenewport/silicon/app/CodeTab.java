@@ -29,6 +29,9 @@ import org.fxmisc.richtext.LineNumberFactory;
  * file; an untitled tab (an example) is saved with Save As. The toolbar builds and runs it.
  */
 final class CodeTab {
+    /** Longer texts stay plain: re-highlighting them after every typing pause would stall the UI thread. */
+    static final int MAX_HIGHLIGHT = 512 * 1024;
+
     private final MainWindow win;
     final Tab tab = new Tab();
     final CodeArea area = new CodeArea();
@@ -43,6 +46,7 @@ final class CodeTab {
     private final Button build;
     private final PauseTransition rehighlight = new PauseTransition(Duration.millis(120));
     private final Set<Integer> marked = new HashSet<>();
+    private boolean plain;
 
     /**
      * @param inProject the text is the project source called {@code name}
@@ -150,12 +154,19 @@ final class CodeTab {
 
     private void updateTitle() {
         tab.setText((isDirty() ? "*" : "") + name);
-        info.setText(lang.title + (lang == SourceLang.ISA_ASM ? " (" + isa + ")" : "") + (inProject ? " · project source" : file == null ? " · not saved" : ""));
+        info.setText(lang.title + (lang == SourceLang.ISA_ASM ? " (" + isa + ")" : "") + (inProject ? " · project source" : file == null ? " · not saved" : "")
+                + (area.getLength() > MAX_HIGHLIGHT ? " · too large to highlight" : ""));
     }
 
     private void highlight() {
         String text = area.getText();
-        if (!text.isEmpty()) area.setStyleSpans(0, Highlighter.spans(lang, text));
+        if (text.length() > MAX_HIGHLIGHT) {
+            if (!plain) area.clearStyle(0, text.length());
+            plain = true;
+        } else {
+            plain = false;
+            if (!text.isEmpty()) area.setStyleSpans(0, Highlighter.spans(lang, text));
+        }
         if (lang == SourceLang.VERILOG) {
             List<String> modules = Toolchain.modules(text);
             String keep = topBox.getValue();

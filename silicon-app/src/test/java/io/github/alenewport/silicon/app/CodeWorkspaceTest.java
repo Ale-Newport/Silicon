@@ -271,4 +271,13 @@ class CodeWorkspaceTest {
         assertEquals(template + "# typed\n", fx(r, c::text));
         assertFalse(fx(r, c::isDirty));
     }
+
+    @Test
+    void veryLargeFilesAreNotHighlighted(FxRobot r) {
+        String big = "int x;\n".repeat(CodeTab.MAX_HIGHLIGHT / 7 + 1);
+        CodeTab c = fx(r, () -> win.openUntitledCode("big.sc", big));
+        assertTrue(fx(r, () -> c.area.getStyleSpans(0, 3).getStyleSpan(0).getStyle().isEmpty()), "plain text above the limit");
+        r.interact(() -> c.area.deleteText(7, c.area.getLength()));
+        waitFor("highlighting once it is small again", () -> fx(r, () -> c.area.getStyleSpans(0, 3).getStyleSpan(0).getStyle().contains("keyword")));
+    }
 }
