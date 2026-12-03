@@ -198,7 +198,7 @@ public final class Optimizer {
     // ---- dead code elimination ----
 
     /** Computes live-out register sets per block (classic backward dataflow). */
-    static Map<Block, BitSet> liveOut(Function f) {
+    public static Map<Block, BitSet> liveOut(Function f) {
         Map<Block, BitSet> use = new IdentityHashMap<>(), def = new IdentityHashMap<>(), in = new IdentityHashMap<>(), out = new IdentityHashMap<>();
         Map<Block, List<Block>> preds = predecessors(f);
         for (Block b : f.blocks) {

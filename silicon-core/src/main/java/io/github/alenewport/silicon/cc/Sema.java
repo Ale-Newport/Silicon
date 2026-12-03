@@ -237,7 +237,17 @@ final class Sema {
         }
     }
 
+    /** Global symbol names that would be read as register names by an assembler. */
+    private static boolean isRegisterName(String n) {
+        return n.matches("x([0-9]|[12][0-9]|3[01])|zero|ra|sp|gp|tp|fp|t[0-6]|s([0-9]|1[01])|a[0-7]");
+    }
+
+    private void checkSymbolName(String name, Pos pos) {
+        if (isRegisterName(name)) diag.error(pos, "'" + name + "' is a RISC-V register name and cannot be used as a global symbol");
+    }
+
     private void declareFunc(FuncDecl f) {
+        checkSymbolName(f.name(), f.pos());
         Type t = resolve(f.type());
         Sym prev = globals.get(f.name());
         Func fs;
@@ -263,6 +273,7 @@ final class Sema {
     }
 
     private void declareGlobal(VarDecl v) {
+        checkSymbolName(v.name(), v.pos());
         Type t = resolve(v.type());
         Sym prev = globals.get(v.name());
         if (typedefs.containsKey(v.name()) || prev instanceof Func) {
