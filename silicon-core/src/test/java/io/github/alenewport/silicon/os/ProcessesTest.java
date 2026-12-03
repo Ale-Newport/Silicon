@@ -53,7 +53,7 @@ class ProcessesTest {
         assertFalse(out.contains("FAIL"), out);
         assertTrue(out.contains("ok   write from kernel memory           -14\n"), out);
         assertTrue(out.contains("ok   grow past the last sector          -28\n"), out);
-        assertTrue(out.endsWith("errtest: 34 checks, 0 failures\n"), out);
+        assertTrue(out.endsWith("errtest: 40 checks, 0 failures\n"), out);
         // errtest removed its temporary files and closed every descriptor when it exited.
         assertFalse(g.command("ls").contains(".tmp"));
         assertEquals("", g.command("echo x > after.txt"));

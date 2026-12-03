@@ -1,4 +1,5 @@
-// errtest: calls system calls with bad arguments and checks the error each one returns.
+// errtest: calls system calls with bad arguments and checks the error each one returns, then checks
+// a few successful calls (sleep, yield, time, sbrk through malloc).
 
 int failures;
 int checks;
@@ -62,6 +63,17 @@ int main(int argc, char** argv) {
     expect("unlink the second file", unlink("grow-b.tmp"), 0);
     while (open("readme.txt", 0) >= 0) { }
     expect("open until the fd table is full", open("readme.txt", 0), -24);
+    uint t0 = cycles();
+    expect("sleep 20 ms", sleep(20), 0);
+    expect("sleep lasted at least 20 ms", cycles() - t0 >= 200000, 1);
+    expect("yield", yield(), 0);
+    expect("time from the RTC", time() >= 0, 1);
+    char* big = malloc(100000);
+    expect("malloc 100000 bytes", big != null, 1);
+    memset(big, 7, 100000);
+    free(big);
+    char* again = malloc(50000);
+    expect("malloc reuses freed memory", again == big, 1);
     printf("errtest: %d checks, %d failures\n", checks, failures);
     return failures;
 }
