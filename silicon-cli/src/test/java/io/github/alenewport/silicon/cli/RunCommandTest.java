@@ -111,4 +111,12 @@ class RunCommandTest {
         Cli.run("link", dir.resolve("far.o").toString(), "--base", "0x1000", "-o", dir.resolve("far").toString()).ok();
         Cli.run("run", dir.resolve("far").toString()).fails(1, "is not in RAM");
     }
+
+    @Test
+    void runsAProgramWithOnlyBss(@TempDir Path dir) throws Exception {
+        Path s = dir.resolve("bss.s");
+        Files.writeString(s, ".bss\n.globl buf\nbuf: .space 16\n");
+        // nothing to load into RAM: the guest starts on zeroed memory and traps
+        Cli.run("run", s.toString()).fails(125, "illegal instruction at pc 0x80000000");
+    }
 }

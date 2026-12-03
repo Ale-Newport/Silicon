@@ -63,6 +63,7 @@ public final class Ram implements Device, Stateful {
     }
 
     private void markDirty(int offset, int len) {
+        if (len == 0) return;
         for (int p = offset >>> PAGE_BITS, last = (offset + len - 1) >>> PAGE_BITS; p <= last; p++) dirty[p >>> 6] |= 1L << p;
     }
 
