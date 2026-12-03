@@ -175,7 +175,11 @@ Commands run as guest time passes: each `tick(c)` gives the GPU `c` cycles of cr
 starts when credit is positive and costs the cycles below, which may push credit negative (the
 GPU is BUSY until it is paid back). Unused credit is not banked while idle or stalled. Effects on
 VRAM appear when a command starts; HEAD, STATUS and FENCE only advance once earlier costs are
-paid, so guests must synchronise with FENCE or STATUS, never by polling VRAM.
+paid, so guests must synchronise with FENCE or STATUS, never by polling VRAM. TRIANGLE and DRAW
+are the exception: they run a triangle setup or a 64-row band at a time while credit is not
+negative (so one huge draw cannot stall the host), and HEAD passes them once their last piece has
+run. Their total cost, and when they are paid off, are the same as if they ran whole at the start;
+the guest must not change a vertex buffer while a DRAW reading it is in flight.
 
 | Item | Cycles |
 |------|--------|
@@ -239,8 +243,9 @@ that `(HEAD − TAIL − 4) mod RING_SIZE` leaves room for the whole command.
 - Affine (screen-space) attribute interpolation; textures in perspective will swim.
 - Nearest-neighbour texturing only, no mipmaps or blending (alpha is only a sprite mask).
 - One render target, one depth buffer and one texture bound at a time; two matrix slots.
-- The cost model is a teaching model, not a timing-accurate GPU; commands execute atomically
-  when they start rather than over their modelled duration.
+- The cost model is a teaching model, not a timing-accurate GPU; commands other than TRIANGLE
+  and DRAW execute atomically when they start rather than over their modelled duration (a large
+  DISPATCH can still take a while on the host inside one tick).
 - Parallel mode speeds up shader work only; rasterization and 2D commands run on the simulation
   thread.
 - Fragment buffers grow to 64 rows × target width (at most 64 × 4096 fragments).

@@ -3,6 +3,7 @@ package io.github.alenewport.silicon.gpu;
 import static io.github.alenewport.silicon.gpu.Gpu.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import io.github.alenewport.silicon.machine.Stateful;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.constraints.IntRange;
@@ -171,6 +172,68 @@ class Gpu3dTest {
         d.cmd(OP_SET_DEPTH, (4 << 20) - 16).cmd(OP_SET_STATE, STATE_DEPTH).cmd(OP_DRAW, VB, 0);
         d.gpu.tick(1000);
         assertEquals(ERR_ADDRESS, d.reg(ERROR), "depth buffer must fit the target");
+    }
+
+    /** Queues a depth-tested, shaded DRAW of random triangles on a w x h target (up to 320 x 240). */
+    static GpuDriver shadedDraw(int w, int h, int triangles, int[] shader) {
+        int target = 0x100000, depth = 0x200000, vb = 0x300000, code = 0x3F0000;
+        GpuDriver d = new GpuDriver(16, 16);
+        d.cmd(OP_SET_TARGET, target, w, h).cmd(OP_SET_DEPTH, depth).cmd(OP_CLEAR, 0).cmd(OP_CLEAR_DEPTH, fx(1));
+        d.upload(code, shader);
+        d.cmd(OP_SET_SHADER, code, shader.length).cmd(OP_SET_STATE, STATE_DEPTH);
+        java.util.Random rnd = new java.util.Random(7);
+        double[] xyz = new double[9];
+        for (int t = 0; t < triangles; t++) {
+            for (int i = 0; i < 9; i++) xyz[i] = i % 3 == 2 ? rnd.nextDouble() * 1.8 - 0.9 : rnd.nextDouble() * 2.4 - 1.2;
+            d.upload(vb + 72 * t, tri(xyz, rnd.nextInt()));
+        }
+        return d.cmd(OP_DRAW, vb, 3 * triangles);
+    }
+
+    @Test
+    void drawRunsInCreditSizedPiecesWithTheSameResult() {
+        int[] xorShader = {Shader.ins(Shader.XOR, 2, 2, 0, 0), Shader.ins(Shader.END, 0, 0, 0, 0)};
+        GpuDriver whole = shadedDraw(64, 160, 60, xorShader), pieces = shadedDraw(64, 160, 60, xorShader);
+        whole.gpu.tick(1L << 40);
+        assertFalse(whole.gpu.isBusy());
+        assertEquals(60, whole.gpu.stats().triangles(), "random triangles all on screen");
+
+        Gpu g = pieces.gpu;
+        while (g.stats().commands() < 6) g.tick(50); // up to the DRAW
+        int drawAt = (int) pieces.reg(RING_HEAD);
+        Stateful.State mid = null;
+        int ticks = 0;
+        while (g.isBusy()) {
+            long before = g.stats().triangles();
+            g.tick(50);
+            ticks++;
+            assertTrue(g.stats().triangles() - before <= 1, "a 50-cycle tick sets up at most one 76-cycle triangle");
+            if (g.isBusy() && g.stats().commands() == 6) assertEquals(drawAt, pieces.reg(RING_HEAD), "HEAD stays on the DRAW in flight");
+            if (ticks == 100) mid = g.saveState(null);
+        }
+        assertTrue(ticks > 1000, "ran over many ticks: " + ticks);
+        assertArrayEquals(whole.gpu.vram(), g.vram());
+        assertEquals(whole.gpu.stats(), g.stats(), "same cycles and counters");
+
+        int[] done = g.vram().clone();
+        g.restoreState(mid); // mid-draw: the cursor is part of the state
+        assertTrue(g.isBusy());
+        while (g.isBusy()) g.tick(1000);
+        assertArrayEquals(done, g.vram());
+        assertEquals(whole.gpu.stats(), g.stats());
+    }
+
+    @Test
+    void hugeDrawDoesNotHoldTheHostInOneTick() {
+        // thousands of full-target triangles with a shader at the step limit: hours if run whole
+        int[] slow = {Shader.ins(Shader.LDI, 1, 0, 0, 0), 1000, Shader.ins(Shader.ADDI, 1, 1, 0, -1), Shader.ins(Shader.BNZ, 0, 1, 0, -2),
+                Shader.ins(Shader.END, 0, 0, 0, 0)};
+        GpuDriver d = shadedDraw(320, 240, 5000, slow);
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), () -> {
+            for (int i = 0; i < 1000; i++) d.gpu.tick(1000);
+        });
+        assertTrue(d.gpu.isBusy());
+        assertTrue(d.gpu.stats().triangles() < 5000);
     }
 
     @Test
