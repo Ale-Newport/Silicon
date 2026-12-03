@@ -94,6 +94,7 @@ final class MainWindow {
     private final BuildView buildView;
     private final ConsoleView console;
     private final CpuView cpuView;
+    private final LearnView learn;
     private final Tab buildTab;
     private long programSerial = -1;
     private final ExecutorService io = Executors.newSingleThreadExecutor(r -> {
@@ -146,6 +147,7 @@ final class MainWindow {
         buildView = new BuildView(this);
         console = new ConsoleView(this);
         cpuView = new CpuView(this);
+        learn = new LearnView(this);
 
         editors.getStyleClass().add("editor-tabs");
         editors.setTabClosingPolicy(TabPane.TabClosingPolicy.ALL_TABS);
@@ -159,6 +161,7 @@ final class MainWindow {
         buildTab = addTool("Build", buildView);
         addTool("Console", console);
         addTool("CPU", cpuView);
+        addTool("Learn", learn);
         tools.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
         SplitPane middle = new SplitPane(editors, tools);
@@ -257,6 +260,7 @@ final class MainWindow {
     ProgramEngine programs() { return programs; }
     ConsoleView console() { return console; }
     CpuView cpuView() { return cpuView; }
+    LearnView learn() { return learn; }
     BuildView buildView() { return buildView; }
 
     /** The selected code tab, or null when a sheet (or nothing) is selected. */
@@ -917,6 +921,55 @@ final class MainWindow {
         return addCodeTab(new CodeTab(this, name, lang, text, null, false, SourceLang.isaOf(null, name)));
     }
 
+    // ---- learning path -----------------------------------------------------------------------
+
+    /** Shows the Learn tab, with {@code c} selected if not null. */
+    void showLearn(Challenges.Challenge c) {
+        showWelcome(false);
+        showTool("Learn");
+        if (c != null) learn.select(c);
+    }
+
+    /** Opens a challenge's starting circuit (as a new project) or file (reusing an open tab of that name). */
+    void startChallenge(Challenges.Challenge c) {
+        switch (c) {
+            case Challenges.CircuitChallenge cc -> {
+                if (!openUnsaved(cc.starter())) return;
+                status("Challenge \"" + c.title() + "\": wire the circuit between the pins, then press Check in the Learn tab.");
+            }
+            case Challenges.ProgramChallenge pc -> {
+                CodeTab open = codeTabs().stream().filter(t -> t.name().equals(pc.file())).findFirst().orElse(null);
+                if (open != null) selectTab(open.tab);
+                else openUntitledCode(pc.file(), pc.starter());
+                status("Challenge \"" + c.title() + "\": edit " + pc.file() + ", Run it to try it, then press Check in the Learn tab.");
+            }
+        }
+        showLearn(c);
+    }
+
+    /** Opens a challenge's reference solution: a new project, or a code tab beside the challenge file. */
+    void showSolution(Challenges.Challenge c) {
+        switch (c) {
+            case Challenges.CircuitChallenge cc -> {
+                if (!openUnsaved(cc.reference().get())) return;
+                status("Solution of \"" + c.title() + "\". Press Run and try the inputs.");
+            }
+            case Challenges.ProgramChallenge pc -> {
+                openUntitledCode(pc.file().replaceFirst("\\.", "-solution."), pc.reference());
+                status("Solution of \"" + c.title() + "\".");
+            }
+        }
+        showLearn(c);
+    }
+
+    /** Replaces the document with {@code p}, unsaved; false if the user kept the current one. */
+    private boolean openUnsaved(Project p) {
+        if (!confirmDiscard()) return false;
+        setDocument(new Document(p, null));
+        clearRecoveryFile();
+        return true;
+    }
+
     void newSource() {
         TextInputDialog d = new TextInputDialog(uniqueSourceName("main.sc"));
         d.initOwner(stage);
@@ -1327,6 +1380,7 @@ final class MainWindow {
                 item("Show Build Messages", sc(KeyCode.DIGIT3), () -> showTool("Build")),
                 item("Show Console", sc(KeyCode.DIGIT4), () -> showTool("Console")),
                 item("Show CPU", sc(KeyCode.DIGIT5), () -> showTool("CPU")),
+                item("Show Learning Path", sc(KeyCode.L), () -> showLearn(null)),
                 new SeparatorMenuItem(), darkItem);
 
         Menu sim = new Menu("Simulate", null,
@@ -1348,6 +1402,7 @@ final class MainWindow {
 
         Menu help = new Menu("Help", null,
                 item("Getting Started", new KeyCodeCombination(KeyCode.F1), this::showGettingStarted),
+                item("Learn: Challenges", null, () -> showLearn(null)),
                 item("Keyboard Shortcuts", sc(KeyCode.SLASH), this::showShortcuts),
                 item("About Silicon", null, this::showAbout));
         menuBar.getMenus().addAll(file, edit, view, sim, program, help);

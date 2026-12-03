@@ -90,11 +90,23 @@ final class Settings {
         return recentFiles().stream().filter(Files::isRegularFile).toList();
     }
 
+    /** Whether the learning-path challenge {@code id} was completed. */
+    boolean challengeDone(String id) { return prefs.getBoolean("learn.done." + id, false); }
+
+    void setChallengeDone(String id) {
+        prefs.putBoolean("learn.done." + id, true);
+        flush();
+    }
+
     private void storeRecent(List<Path> list) {
         for (int i = 0; i < MAX_RECENT; i++) {
             if (i < list.size()) prefs.put("recent." + i, list.get(i).toString());
             else prefs.remove("recent." + i);
         }
+        flush();
+    }
+
+    private void flush() {
         try {
             prefs.flush();
         } catch (BackingStoreException e) {

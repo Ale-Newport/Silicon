@@ -291,3 +291,22 @@
 .cpu-state {
     -fx-padding: 0 8 0 8;
 }
+
+/* Learning path */
+
+.learn-title {
+    -fx-font-weight: bold;
+    -fx-font-size: 15px;
+}
+
+.learn-result {
+    -fx-font-weight: bold;
+}
+
+.learn-pass {
+    -fx-text-fill: -sil-ok;
+}
+
+.learn-fail {
+    -fx-text-fill: -sil-error;
+}
