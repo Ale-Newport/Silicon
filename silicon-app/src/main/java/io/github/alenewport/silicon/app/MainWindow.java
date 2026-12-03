@@ -379,13 +379,19 @@ final class MainWindow {
     boolean save() {
         CodeTab c = activeCode();
         if (c != null && !c.inProject()) return c.file() == null ? saveCodeAs(c) : saveCode(c, c.file());
-        if (doc.file() == null) return saveAs();
-        return saveTo(doc.file());
+        return saveProject();
     }
+
+    /** Saves the project, asking for a file if it has none. */
+    boolean saveProject() { return doc.file() == null ? saveProjectAs() : saveTo(doc.file()); }
 
     boolean saveAs() {
         CodeTab c = activeCode();
         if (c != null && !c.inProject()) return saveCodeAs(c);
+        return saveProjectAs();
+    }
+
+    private boolean saveProjectAs() {
         FileChooser fc = chooser("Save Project As");
         fc.setInitialFileName((doc.file() == null ? doc.project().name() : doc.file().getFileName().toString().replaceAll("\\.silicon$", "")) + ".silicon");
         java.io.File f = fc.showSaveDialog(stage);
@@ -456,7 +462,7 @@ final class MainWindow {
         a.setHeaderText("Save changes to " + doc.title().replaceFirst("^\\*", "") + "?");
         Optional<ButtonType> r = a.showAndWait();
         if (r.isEmpty() || r.get() == ButtonType.CANCEL) return false;
-        if (r.get() == saveB) return save();
+        if (r.get() == saveB) return saveProject();
         return true;
     }
 
