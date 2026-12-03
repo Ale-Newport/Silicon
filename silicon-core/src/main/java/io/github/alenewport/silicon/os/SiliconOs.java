@@ -5,6 +5,9 @@ import io.github.alenewport.silicon.asm.riscv.Assembler;
 import io.github.alenewport.silicon.cc.Diagnostic;
 import io.github.alenewport.silicon.cc.SiliconC;
 import io.github.alenewport.silicon.cc.Source;
+import io.github.alenewport.silicon.cpu.riscv.RiscvComputer;
+import io.github.alenewport.silicon.dev.DiskImage;
+import io.github.alenewport.silicon.elf.ElfWriter;
 import io.github.alenewport.silicon.elf.LinkedImage;
 import io.github.alenewport.silicon.elf.Linker;
 import java.io.IOException;
@@ -12,21 +15,38 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * Builds SiliconOS from the guest sources bundled under {@code silicon/os/}. Everything is compiled
- * with SiliconC, assembled and linked in-process, so the result depends only on the bundled sources.
+ * Builds SiliconOS from the guest sources bundled under {@code silicon/os/} and boots it on a
+ * {@link RiscvComputer}. Everything is compiled with SiliconC, assembled and linked in-process, so
+ * the result depends only on the bundled sources (building twice gives identical bytes).
  *
  * <ul>
- *   <li>{@link #firmware()}: the M-mode firmware, a flat image for {@code 0x8000_0000}.</li>
+ *   <li>{@link #firmware()}: the M-mode firmware, a flat image for {@code 0x8000_0000};</li>
+ *   <li>{@link #kernel()}: the S-mode kernel, a flat image for {@code 0x8010_0000};</li>
+ *   <li>{@link #buildDisk()}: an SFS disk with the kernel, the user programs (ELF executables
+ *       linked at {@code 0x0001_0000}) and the text files;</li>
+ *   <li>{@link #newComputer()}: a computer with that disk and the firmware loaded, ready to run.</li>
  * </ul>
  */
 public final class SiliconOs {
-    public static final long FIRMWARE_BASE = 0x8000_0000L, KERNEL_BASE = 0x8010_0000L;
+    public static final long FIRMWARE_BASE = 0x8000_0000L, KERNEL_BASE = 0x8010_0000L, USER_BASE = 0x0001_0000L;
+    public static final int DISK_SECTORS = 8192, DIR_SECTORS = 8;
 
-    private static byte[] firmware;
+    /** User programs installed on the disk; the kernel starts {@code shell} as process 1. */
+    public static final List<String> PROGRAMS = List.of("shell", "hello");
+    /** Plain files copied to the disk from {@code silicon/os/files/}. */
+    public static final List<String> FILES = List.of("readme.txt");
+
+    private static final List<String> KERNEL_SOURCES = List.of("kernel/defs.sc", "kernel/console.sc", "kernel/mem.sc",
+            "kernel/fs.sc", "kernel/proc.sc", "kernel/trap.sc", "kernel/syscall.sc", "kernel/main.sc", "lib/heap.sc");
+    private static final List<String> USER_SOURCES = List.of("user/ulib.sc", "lib/heap.sc");
+
+    private static byte[] firmware, kernel, disk;
 
     private SiliconOs() { }
 
@@ -38,6 +58,40 @@ public final class SiliconOs {
             firmware = img.image();
         }
         return firmware.clone();
+    }
+
+    /** The kernel image (S-mode), to be placed at {@link #KERNEL_BASE}. */
+    public static synchronized byte[] kernel() {
+        if (kernel == null) kernel = build("kernel", KERNEL_SOURCES, List.of("kernel/entry.s"), false, KERNEL_BASE).image();
+        return kernel.clone();
+    }
+
+    /** A user program as an ELF executable. */
+    public static byte[] program(String name) {
+        List<String> sc = new ArrayList<>(USER_SOURCES);
+        sc.add("user/" + name + ".sc");
+        return ElfWriter.executable(build(name, sc, List.of("user/crt0.s"), false, USER_BASE));
+    }
+
+    /** The complete SFS disk image: kernel, {@link #PROGRAMS} (executable) and {@link #FILES}. */
+    public static synchronized byte[] buildDisk() {
+        if (disk == null) {
+            Map<String, byte[]> files = new LinkedHashMap<>();
+            for (String p : PROGRAMS) files.put(p, program(p));
+            for (String f : FILES) files.put(f, resource("files/" + f));
+            disk = SfsImage.build(kernel(), files, java.util.Set.copyOf(PROGRAMS), DISK_SECTORS, DIR_SECTORS);
+        }
+        return disk.clone();
+    }
+
+    /** A computer (RV32, 64 MiB RAM, 320x240 framebuffer) with the SiliconOS disk, about to boot. */
+    public static RiscvComputer newComputer() { return newComputer(buildDisk()); }
+
+    /** A computer booting the firmware with the given SFS disk image. */
+    public static RiscvComputer newComputer(byte[] diskImage) {
+        RiscvComputer c = new RiscvComputer(DiskImage.of(diskImage));
+        c.machine().loadBinary(firmware());
+        return c;
     }
 
     private static LinkedImage build(String what, List<String> scFiles, List<String> asmFiles, boolean firmwareLibs, long base) {
