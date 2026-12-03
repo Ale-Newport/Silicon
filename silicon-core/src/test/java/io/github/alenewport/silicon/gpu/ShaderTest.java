@@ -115,6 +115,19 @@ class ShaderTest {
         assertThrows(IllegalArgumentException.class, () -> ins(ADDI, 0, 0, 0, 2048));
     }
 
+    @Test
+    void branchOntoTheFinalImmediateFaults() {
+        // BZ skips to word 2, the immediate of the LDI, which decodes as an LDI with nothing after it
+        for (boolean par : new boolean[] {false, true}) {
+            GpuDriver g = new GpuDriver(8, 8);
+            g.gpu.setParallel(par);
+            int[] code = {ins(BZ, 0, 3, 0, 1), ins(LDI, 0, 0, 0, 0), LDI};
+            g.upload(CODE, code);
+            g.cmd(OP_DISPATCH, CODE, code.length, 1, 1).finish();
+            assertEquals(1, g.gpu.stats().faults());
+        }
+    }
+
     /** c[i] = a[i] + b[i] over n elements; constants c0..c2 hold the three array addresses. */
     static int[] vectorAdd() {
         return new Asm().ldi(3, 2).op(SHL, 4, 2, 3)

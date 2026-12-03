@@ -88,7 +88,13 @@ public final class Shader {
             switch (w & 0xFF) {
                 case END -> { return; }
                 case MOV -> r[d] = a;
-                case LDI -> r[d] = code[pc++];
+                case LDI -> {
+                    if (pc == code.length) { // branched onto the final LDI's immediate
+                        lane.faults++;
+                        return;
+                    }
+                    r[d] = code[pc++];
+                }
                 case LDC -> r[d] = env.consts()[imm & 15];
                 case ADD -> r[d] = a + b;
                 case SUB -> r[d] = a - b;
