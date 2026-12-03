@@ -24,7 +24,7 @@ public final class Assembler {
         public boolean ok() { return program != null; }
     }
 
-    private static final int MAX_ERRORS = 100;
+    private static final int MAX_ERRORS = 100, MAX_DEPTH = 200, MAX_EVAL_DEPTH = 5 * MAX_DEPTH;
 
     /** Assembler expression tree. */
     private sealed interface X permits Num, Sym, Here, Un, Bin { }
@@ -45,7 +45,17 @@ public final class Assembler {
         final int col;
 
         EvalError(int col, String msg) {
-            super(msg);
+            super(msg, null, false, false); // rethrown once per .equ level, so no stack traces
+            this.col = col;
+        }
+    }
+
+    /** An expression nested deeper than {@link #MAX_DEPTH}; reported for the whole line. */
+    private static final class TooDeep extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        final int col;
+
+        TooDeep(int col) {
             this.col = col;
         }
     }
@@ -65,7 +75,7 @@ public final class Assembler {
     private final Map<String, Integer> definedAt = new HashMap<>();
     private final Set<String> evaluating = new HashSet<>();
     private final List<Stmt> stmts = new ArrayList<>();
-    private int errors;
+    private int errors, evalDepth;
     private long here;
 
     private Assembler(IsaSpec spec) { this.spec = spec; }
@@ -90,7 +100,13 @@ public final class Assembler {
     private Program run(String source) {
         String[] lines = source.split("\r?\n", -1);
         long loc = 0;
-        for (int i = 0; i < lines.length && errors < MAX_ERRORS; i++) loc = pass1(i + 1, lines[i], loc);
+        for (int i = 0; i < lines.length && errors < MAX_ERRORS; i++) {
+            try {
+                loc = pass1(i + 1, lines[i], loc);
+            } catch (TooDeep e) {
+                error(i + 1, e.col, "expression nested too deeply (limit " + MAX_DEPTH + ")");
+            }
+        }
         long[] image = new long[(int) spec.memoryCells];
         boolean[] defined = new boolean[image.length];
         List<Program.Entry> map = new ArrayList<>();
@@ -378,7 +394,18 @@ public final class Assembler {
         return out;
     }
 
+    /** Evaluates {@code x}. Every .equ it refers to adds that constant's own depth, so the total is bounded here. */
     private long eval(X x) throws EvalError {
+        if (evalDepth == MAX_EVAL_DEPTH) throw new EvalError(1, "expression nested too deeply through .equ constants");
+        evalDepth++;
+        try {
+            return evaluate(x);
+        } finally {
+            evalDepth--;
+        }
+    }
+
+    private long evaluate(X x) throws EvalError {
         return switch (x) {
             case Num n -> n.v;
             case Here _ -> here;
@@ -429,7 +456,7 @@ public final class Assembler {
 
     private X parseExpr(List<Tok> toks, int from, int to, int[] fail) {
         int[] p = {from};
-        X x = level(toks, p, to, 0, fail);
+        X x = level(toks, p, to, 0, 0, fail);
         if (x == null) return null;
         if (p[0] != to) { fail[0] = toks.get(p[0]).off(); return null; }
         return x;
@@ -438,24 +465,26 @@ public final class Assembler {
     private static final List<List<String>> LEVELS = List.of(List.of("|"), List.of("^"), List.of("&"), List.of("<<", ">>"),
             List.of("+", "-"), List.of("*", "/", "%"));
 
-    private X level(List<Tok> toks, int[] p, int to, int lv, int[] fail) {
-        if (lv == LEVELS.size()) return unary(toks, p, to, fail);
-        X a = level(toks, p, to, lv + 1, fail);
+    /** {@code depth} counts brackets, unary operators and chained operators, which all nest the tree. */
+    private X level(List<Tok> toks, int[] p, int to, int lv, int depth, int[] fail) {
+        if (lv == LEVELS.size()) return unary(toks, p, to, depth, fail);
+        X a = level(toks, p, to, lv + 1, depth, fail);
         while (a != null && p[0] < to && toks.get(p[0]).kind() == Kind.OP && LEVELS.get(lv).contains(toks.get(p[0]).text())) {
             Tok op = toks.get(p[0]++);
-            X b = level(toks, p, to, lv + 1, fail);
+            X b = level(toks, p, to, lv + 1, ++depth, fail);
             if (b == null) return null;
             a = new Bin(op.text(), a, b, op.off() + 1);
         }
         return a;
     }
 
-    private X unary(List<Tok> toks, int[] p, int to, int[] fail) {
+    private X unary(List<Tok> toks, int[] p, int to, int depth, int[] fail) {
         if (p[0] >= to) { fail[0] = p[0] < toks.size() ? toks.get(p[0]).off() : 0; return null; }
         Tok t = toks.get(p[0]);
+        if (depth > MAX_DEPTH) throw new TooDeep(t.off() + 1);
         if (t.is("-") || t.is("~") || t.is("+")) {
             p[0]++;
-            X a = unary(toks, p, to, fail);
+            X a = unary(toks, p, to, depth + 1, fail);
             return a == null ? null : new Un(t.text(), a);
         }
         p[0]++;
@@ -463,7 +492,7 @@ public final class Assembler {
         if (t.is("$")) return new Here();
         if (t.kind() == Kind.IDENT && !t.text().startsWith(".") && spec.registerIndex(t.text()) < 0) return new Sym(t.text(), t.off() + 1);
         if (t.is("(")) {
-            X a = level(toks, p, to, 0, fail);
+            X a = level(toks, p, to, 0, depth + 1, fail);
             if (a == null) return null;
             if (p[0] < to && toks.get(p[0]).is(")")) { p[0]++; return a; }
             fail[0] = p[0] < toks.size() ? toks.get(p[0]).off() : t.off();

@@ -96,6 +96,16 @@ class AssemblerTest {
     }
 
     @Test
+    void deepExpressionsAreErrorsNotCrashes() {
+        assertDiag(errors(BYTE, "LD r0, #" + "-".repeat(20_000) + "1"), 1, 210, "nested too deeply");
+        assertDiag(errors(BYTE, ".byte " + "(".repeat(3000) + "1" + ")".repeat(3000)), 1, 208, "nested too deeply");
+        assertDiag(errors(BYTE, ".byte 1" + "+1".repeat(3000)), 1, 409, "nested too deeply");
+        StringBuilder chain = new StringBuilder(".equ a0, 1\n");
+        for (int i = 1; i < 2_000; i++) chain.append(".equ a").append(i).append(", a").append(i - 1).append(" + 1\n");
+        assertTrue(errors(BYTE, chain + "LD r0, #a1999").stream().anyMatch(d -> d.message().contains("nested too deeply through .equ")));
+    }
+
+    @Test
     void errorCountIsBounded() {
         String src = "FROB\n".repeat(1000);
         Assembler.Result r = Assembler.assemble(BYTE, src);
