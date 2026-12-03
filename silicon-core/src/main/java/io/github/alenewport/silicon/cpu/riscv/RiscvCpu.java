@@ -25,6 +25,25 @@ import java.util.function.LongSupplier;
 public final class RiscvCpu implements Cpu, Stateful {
     public static final int DEFAULT_TLB_ENTRIES = 64;
 
+    /**
+     * A trap entry or an MRET/SRET. For entries {@code cause} is the exception or interrupt code and
+     * {@code epc} the saved pc; for returns {@code cause} is -1 and {@code epc} the address of the
+     * xRET instruction. {@code target} is the pc execution continues at.
+     */
+    public record TrapEvent(boolean interrupt, int cause, long epc, long tval, int fromPriv, int toPriv, long target) { }
+
+    /** Notified of every trap entry and return, for trap traces and debuggers. */
+    @FunctionalInterface
+    public interface TrapListener {
+        void trap(TrapEvent e);
+    }
+
+    /** Notified of every data access that reached the bus (not fetches or page-table walks), by physical address. */
+    @FunctionalInterface
+    public interface MemoryObserver {
+        void access(long physicalAddress, int size, boolean write);
+    }
+
     /** Cycle model: every step costs 1, plus these extras. */
     static final int MEM_EXTRA = 1, AMO_EXTRA = 2, MUL_EXTRA = 2, DIV_EXTRA = 32;
 
@@ -49,6 +68,8 @@ public final class RiscvCpu implements Cpu, Stateful {
     private final Mmu mmu;
     private LongSupplier timeSource;
     private ExecutionListener[] listeners = new ExecutionListener[0];
+    private TrapListener trapListener;
+    private MemoryObserver memoryObserver;
 
     private final long[] x = new long[32];
     private long pc;
@@ -171,6 +192,12 @@ public final class RiscvCpu implements Cpu, Stateful {
         seipExternal = supervisor;
         updateSeip();
     }
+
+    /** Sets the single trap listener (null removes it). */
+    public void setTrapListener(TrapListener l) { trapListener = l; }
+
+    /** Sets the single data-access observer (null removes it). An AMO reports a read and then a write. */
+    public void setMemoryObserver(MemoryObserver o) { memoryObserver = o; }
 
     public long tlbHits() { return mmu.hits; }
     public long tlbMisses() { return mmu.misses; }
@@ -457,6 +484,11 @@ public final class RiscvCpu implements Cpu, Stateful {
         return mmu.translate(va, access, p, (mstatus & SUM) != 0, (mstatus & MXR) != 0);
     }
 
+    private void observe(long pa, int size, boolean write) {
+        MemoryObserver o = memoryObserver;
+        if (o != null) o.access(pa, size, write);
+    }
+
     private void record(long va, int size, boolean write) {
         memAddr = va;
         memSize = size;
@@ -474,6 +506,7 @@ public final class RiscvCpu implements Cpu, Stateful {
         } catch (MemoryAccessException e) {
             throw new Trap(Cause.LOAD_ACCESS_FAULT, va);
         }
+        observe(pa, size, false);
         cost += MEM_EXTRA;
         record(va, size, false);
         set(rd, switch (f3) {
@@ -494,6 +527,7 @@ public final class RiscvCpu implements Cpu, Stateful {
         } catch (MemoryAccessException e) {
             throw new Trap(Cause.STORE_ACCESS_FAULT, va);
         }
+        observe(pa, size, true);
         cost += MEM_EXTRA;
         record(va, size, true);
     }
@@ -517,6 +551,7 @@ public final class RiscvCpu implements Cpu, Stateful {
             } catch (MemoryAccessException e) {
                 throw new Trap(Cause.LOAD_ACCESS_FAULT, va);
             }
+            observe(pa, size, false);
             reservationValid = true;
             reservationAddr = pa;
             cost += AMO_EXTRA;
@@ -539,12 +574,14 @@ public final class RiscvCpu implements Cpu, Stateful {
                 reservationValid = false;
                 if (ok) {
                     bus.store(pa, size, b);
+                    observe(pa, size, true);
                     record(va, size, true);
                 }
                 set(rd, ok ? 0 : 1);
                 return;
             }
             long raw = bus.load(pa, size);
+            observe(pa, size, false);
             long old = size == 4 ? (int) raw : raw;
             // Operands are sign-extended, so signed and unsigned 64-bit comparisons also order 32-bit values correctly.
             long result = switch (f5) {
@@ -559,6 +596,7 @@ public final class RiscvCpu implements Cpu, Stateful {
                 default -> Long.compareUnsigned(old, b) >= 0 ? old : b;
             };
             bus.store(pa, size, result);
+            observe(pa, size, true);
             record(va, size, true);
             set(rd, old);
         } catch (MemoryAccessException e) {
@@ -578,6 +616,7 @@ public final class RiscvCpu implements Cpu, Stateful {
                     int mpp = (int) ((mstatus & MPP) >>> MPP_SHIFT);
                     mstatus = (mstatus & ~(MIE_BIT | MPP)) | ((mstatus & MPIE) != 0 ? MIE_BIT : 0) | MPIE;
                     if (mpp != PRV_M) mstatus &= ~MPRV;
+                    notifyReturn(mpp, mepc & mask);
                     priv = mpp;
                     return mepc & mask;
                 }
@@ -585,6 +624,7 @@ public final class RiscvCpu implements Cpu, Stateful {
                     if (priv == PRV_U || (priv == PRV_S && (mstatus & TSR) != 0)) throw illegal(inst);
                     int spp = (mstatus & SPP) != 0 ? PRV_S : PRV_U;
                     mstatus = (mstatus & ~(SIE_BIT | SPP | MPRV)) | ((mstatus & SPIE) != 0 ? SIE_BIT : 0) | SPIE;
+                    notifyReturn(spp, sepc & mask);
                     priv = spp;
                     return sepc & mask;
                 }
@@ -757,7 +797,19 @@ public final class RiscvCpu implements Cpu, Stateful {
         return false;
     }
 
+    private void notifyReturn(int to, long target) {
+        TrapListener l = trapListener;
+        if (l != null) l.trap(new TrapEvent(false, -1, pc, 0, priv, to, target));
+    }
+
     private void enterTrap(int cause, boolean interrupt, long tval, long epc) {
+        int from = priv;
+        enterTrapUnobserved(cause, interrupt, tval, epc);
+        TrapListener l = trapListener;
+        if (l != null) l.trap(new TrapEvent(interrupt, cause, epc & mask, tval & mask, from, priv, pc));
+    }
+
+    private void enterTrapUnobserved(int cause, boolean interrupt, long tval, long epc) {
         long deleg = interrupt ? mideleg : medeleg;
         long causeValue = interrupt ? interruptBit | cause : cause;
         reservationValid = false;
