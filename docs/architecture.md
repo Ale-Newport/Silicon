@@ -77,7 +77,9 @@ are registered in a `PartLibrary`; the editor's palette lists whatever is regist
   CPU (`docs/memory-and-performance.md`).
 - `cc`: the SiliconC compiler (front end, IR, optimizer, RV32IM code generator;
   `docs/siliconc.md`).
-- `os`: host-side tools for SiliconOS disk images (SFS).
+- `os`: SiliconOS, a small operating system for the RISC-V computer (firmware, Sv32 kernel,
+  shell, GUI and benchmarks written in SiliconC), its build pipeline and the SFS disk format
+  (`docs/os.md`).
 
 ## File formats
 
