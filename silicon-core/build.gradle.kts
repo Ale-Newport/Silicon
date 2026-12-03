@@ -1,5 +1,5 @@
 plugins { `java-library` }
 
 dependencies {
-    implementation("com.google.code.gson:gson:2.13.2")
+    implementation("com.google.code.gson:gson:2.15.0")
 }
