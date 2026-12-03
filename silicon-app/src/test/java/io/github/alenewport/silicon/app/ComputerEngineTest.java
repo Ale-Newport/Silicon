@@ -190,4 +190,28 @@ class ComputerEngineTest {
         assertTrue(shown.length() <= ComputerEngine.TERMINAL_CHARS);
         assertTrue(shown.startsWith("line\n"));
     }
+
+    @Test
+    void rendersOnlyTheTailOfLongOutput() {
+        byte[] out = ("old\n" + "\u0001".repeat(ComputerEngine.TERMINAL_BYTES) + "\nnew").getBytes(StandardCharsets.US_ASCII);
+        assertEquals("new", ComputerEngine.renderTerminal(out), "output older than the rendered tail is not read");
+    }
+
+    @Test
+    void terminalUpdatesAreThrottledWhileRunning() throws Exception {
+        engine.setSpeed(20_000_000);
+        long start = System.nanoTime();
+        engine.powerOn();
+        String shown = engine.frame().terminal();
+        int changes = 0;
+        while (!shown.endsWith("$ ")) {
+            assertTrue(System.nanoTime() - start < 60_000_000_000L, "timed out waiting for the shell prompt");
+            String t = engine.frame().terminal();
+            if (t != shown) changes++;
+            shown = t;
+            Thread.sleep(2);
+        }
+        long tenths = (System.nanoTime() - start) / 100_000_000;
+        assertTrue(changes <= tenths + 2, changes + " terminal updates in " + tenths + " tenths of a second");
+    }
 }
