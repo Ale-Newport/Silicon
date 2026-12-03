@@ -205,7 +205,7 @@ public final class ProjectIO {
     private static String prim(JsonElement e, String where) {
         if (!e.isJsonPrimitive()) throw new IllegalArgumentException(where + " must be a string, number or boolean");
         String s = e.getAsString();
-        if (s.length() > 10_000) throw new IllegalArgumentException(where + " is too long");
+        if (s.length() > 100_000) throw new IllegalArgumentException(where + " is too long");
         return s;
     }
 

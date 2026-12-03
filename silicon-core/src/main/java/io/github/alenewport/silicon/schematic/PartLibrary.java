@@ -99,6 +99,7 @@ public final class PartLibrary {
                 p -> List.of(new Pin("in", false, w(p), new Point(0, 0))), null, 2, 1);
         lib.add(TUNNEL, "Tunnel", "Wiring", "Connects to every tunnel with the same label without a wire.", List.of(WIDTH, TUNNEL_LABEL),
                 p -> List.of(new Pin("t", false, w(p), new Point(0, 0))), null, 3, 1);
+        StandardParts.register(lib);
         return lib;
     }
 

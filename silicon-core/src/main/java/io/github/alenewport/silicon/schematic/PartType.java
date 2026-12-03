@@ -50,7 +50,7 @@ public record PartType(String id, String name, String category, String descripti
                     throw new IllegalArgumentException(label + " must be a number");
                 }
                 if (n < min || n > max) throw new IllegalArgumentException(label + " must be in " + min + ".." + max);
-            } else if (v.length() > 200) throw new IllegalArgumentException(label + " is too long");
+            } else if (v.length() > 100_000) throw new IllegalArgumentException(label + " is too long");
             return v;
         }
     }
