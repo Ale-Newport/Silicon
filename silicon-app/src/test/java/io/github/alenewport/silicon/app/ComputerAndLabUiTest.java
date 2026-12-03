@@ -2,6 +2,8 @@ package io.github.alenewport.silicon.app;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import io.github.alenewport.silicon.schematic.Part;
+import io.github.alenewport.silicon.schematic.Point;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -92,6 +94,31 @@ class ComputerAndLabUiTest {
         waitFor("the reverse step", () -> c.engine().frame().instret() == instret - 1);
         assertTrue(c.engine().frame().cycles() < cycles);
         assertTrue(fx(r, () -> c.terminal().getText().contains("argv[1] = ui")), "the terminal shows the state at that point");
+    }
+
+    @Test
+    void circuitUndoRedoAndPasteDoNothingWhileAPageIsShown(FxRobot r) {
+        r.interact(() -> {
+            win.newProject();
+            win.activeTab().canvas.sheet().add(new Part("n1", "NOT", new Point(0, 0)));
+            win.commit();
+            win.activeTab().canvas.selectAll();
+            win.copy();
+        });
+        String before = fx(r, () -> win.doc().json());
+        r.interact(() -> {
+            win.pages().openLab();
+            win.undo();
+            win.redo();
+            win.paste();
+        });
+        assertEquals(before, fx(r, () -> win.doc().json()), "the hidden circuit is unchanged");
+        r.interact(() -> {
+            win.pages().showMain();
+            win.undo();
+        });
+        assertTrue(fx(r, () -> win.activeTab().canvas.sheet().parts().isEmpty()), "undo works again on the Circuits tab");
+        r.interact(() -> win.doc().markSaved(win.doc().file()));
     }
 
     @Test
