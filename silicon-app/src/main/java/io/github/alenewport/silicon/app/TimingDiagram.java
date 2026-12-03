@@ -225,7 +225,7 @@ final class TimingDiagram extends BorderPane {
         rows.setVisible(max > 0);
         rows.setManaged(max > 0);
         if (firstRow > max) rows.setValue(max);
-        draw(rec.snapshot((long) Math.floor(t0), (long) Math.ceil(t0 + span())));
+        draw(rec.snapshot((long) Math.floor(t0), (long) Math.ceil(t0 + span()), firstRow, firstRow + visibleRows() + 1));
     }
 
     private double x(double t) { return NAME_W + (t - t0) * pxPerUnit; }
@@ -268,8 +268,17 @@ final class TimingDiagram extends BorderPane {
                 double a = Math.max(t0, s.times()[k]), b = k + 1 < s.count() ? s.times()[k + 1] : tEnd;
                 b = Math.min(b, tEnd);
                 if (b < a) continue;
-                Value v = s.values()[k];
                 double xa = x(a), xb = x(b);
+                int j = s.lastInPixel(k, a, tEnd, pxPerUnit);
+                if (j > k) {
+                    // More transitions than pixels (zoomed out): one busy bar instead of sub-pixel segments.
+                    g.setStroke(c.of(s.values()[j]));
+                    g.setLineWidth(1);
+                    g.strokeLine(xa + 0.5, y0, xa + 0.5, y1);
+                    k = j;
+                    continue;
+                }
+                Value v = s.values()[k];
                 Color col = c.of(v);
                 g.setStroke(col);
                 g.setLineWidth(1.6);

@@ -34,6 +34,17 @@ final class Recorder {
             }
             return found < 0 ? null : values[found];
         }
+
+        /**
+         * The last sample index {@code j >= k} such that samples {@code k..j} (the first drawn from time
+         * {@code a}) all end less than a pixel after {@code a}; returns {@code k} unless the trace is
+         * denser than the zoom, in which case {@code k..j} are drawn as one busy bar.
+         */
+        int lastInPixel(int k, double a, double tEnd, double pxPerUnit) {
+            int j = k;
+            while (j + 1 < count && times[j + 1] < tEnd && (Math.min(j + 2 < count ? times[j + 2] : tEnd, tEnd) - a) * pxPerUnit < 1) j++;
+            return j;
+        }
     }
 
     private static final class Trace {
@@ -153,12 +164,16 @@ final class Recorder {
     }
 
     /** Copies of every signal's samples in {@code [t0, t1]}, plus the sample in effect at {@code t0}. */
-    synchronized List<Series> snapshot(long t0, long t1) {
+    List<Series> snapshot(long t0, long t1) { return snapshot(t0, t1, 0, Integer.MAX_VALUE); }
+
+    /** As {@link #snapshot(long, long)}, but signals outside rows {@code [fromRow, toRow)} come back without samples. */
+    synchronized List<Series> snapshot(long t0, long t1, int fromRow, int toRow) {
         List<Series> out = new ArrayList<>(traces.size());
-        for (Trace t : traces) {
+        for (int r = 0; r < traces.size(); r++) {
+            Trace t = traces.get(r);
             String label = t.watch.label() != null ? t.watch.label() : t.net != null ? t.net.name() : "?";
             int width = t.net != null ? t.net.width() : 1;
-            if (t.size == 0) {
+            if (t.size == 0 || r < fromRow || r >= toRow) {
                 out.add(new Series(label, width, t.net != null, new long[0], new Value[0], 0));
                 continue;
             }
