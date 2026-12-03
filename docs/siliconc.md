@@ -318,6 +318,10 @@ Compile the needed files together with your program (`Source.resource("lib/strin
 * `csr.s` (assembly) with prototypes in `csr.sc`: `csr_read_*`/`csr_write_*` for `mstatus mie mip
   mtvec mepc mcause mtval mscratch` (`misa` read only), `csr_set_*`/`csr_clear_*` for `mstatus mie
   mip`, `csr_read_cycle`, `csr_read_instret`, `cpu_wfi`, `cpu_fence`. Requires Zicsr.
+* `uart.sc`: console I/O through the `RiscvMachine` UART (`0x1000_0000`) for bare-metal programs:
+  `int putchar(int c)`, `int puts(const char* s)` (appends a newline) and `int getchar()`, which
+  busy-waits for a byte and returns -1 for the end-of-input byte EOT (`0x04`) that `silicon run`
+  sends once its standard input is exhausted. Cannot run in the IR interpreter (MMIO).
 
 Example programs (`resources/silicon/cc/examples/`): `fib`, `factorial`, `sort` (bubble sort and
 quicksort), `bsearch`, `matmul`, `strings`, `sieve`, `rle`, `bfs`, `linkedlist`. Each `main`
