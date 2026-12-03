@@ -1,0 +1,59 @@
+{
+  "name": "Nibble-4",
+  "id": "nibble4",
+  "description": "4-bit educational accumulator machine. 8-bit instructions: 4-bit opcode + 4-bit operand; jumps carry an extra address byte. Data lives in 16 nibble cells at 0xF0-0xFF.",
+  "wordSize": 4,
+  "dataWidth": 4,
+  "addressWidth": 8,
+  "endianness": "little",
+  "memory": { "cells": 256, "cellBits": 8 },
+  "registers": [
+    { "name": "PC", "width": 8, "role": "pc" },
+    { "name": "A", "width": 4 },
+    { "name": "F", "width": 2, "role": "flags", "flags": { "C": 0, "Z": 1 } }
+  ],
+  "formats": [
+    { "name": "N", "length": 8, "fields": [
+      { "name": "op", "bits": "7:4", "kind": "opcode" },
+      { "name": "n", "bits": "3:0", "kind": "uimm" } ] },
+    { "name": "J", "length": 16, "fields": [
+      { "name": "op", "bits": "7:4", "kind": "opcode" },
+      { "name": "addr", "bits": "15:8", "kind": "uimm" } ] }
+  ],
+  "instructions": [
+    { "mnemonic": "NOP", "format": "N", "fixed": { "op": 0, "n": 0 }, "semantics": "",
+      "description": "No operation." },
+    { "mnemonic": "LDI", "format": "N", "fixed": { "op": 1 }, "syntax": "n",
+      "semantics": "A = n; Z = A == 0;", "description": "Load immediate." },
+    { "mnemonic": "LD", "format": "N", "fixed": { "op": 2 }, "syntax": "n",
+      "semantics": "A = M[0xF0 + n][3:0]; Z = A == 0;", "description": "Load data cell n." },
+    { "mnemonic": "ST", "format": "N", "fixed": { "op": 3 }, "syntax": "n",
+      "semantics": "M[0xF0 + n] = A;", "description": "Store A to data cell n." },
+    { "mnemonic": "ADD", "format": "N", "fixed": { "op": 4 }, "syntax": "n",
+      "semantics": ["let m = M[0xF0 + n][3:0];", "C = carry(A, m); A = A + m; Z = A == 0;"],
+      "description": "A += cell n; C = carry out." },
+    { "mnemonic": "SUB", "format": "N", "fixed": { "op": 5 }, "syntax": "n",
+      "semantics": ["let m = M[0xF0 + n][3:0];", "C = borrow(A, m); A = A - m; Z = A == 0;"],
+      "description": "A -= cell n; C = borrow (A was less than the cell)." },
+    { "mnemonic": "AND", "format": "N", "fixed": { "op": 6 }, "syntax": "n",
+      "semantics": "A = A & M[0xF0 + n][3:0]; Z = A == 0;", "description": "Bitwise AND with cell n." },
+    { "mnemonic": "OR", "format": "N", "fixed": { "op": 7 }, "syntax": "n",
+      "semantics": "A = A | M[0xF0 + n][3:0]; Z = A == 0;", "description": "Bitwise OR with cell n." },
+    { "mnemonic": "XOR", "format": "N", "fixed": { "op": 8 }, "syntax": "n",
+      "semantics": "A = A ^ M[0xF0 + n][3:0]; Z = A == 0;", "description": "Bitwise XOR with cell n." },
+    { "mnemonic": "ADDI", "format": "N", "fixed": { "op": 9 }, "syntax": "n",
+      "semantics": "C = carry(A, n); A = A + n; Z = A == 0;", "description": "A += n (ADDI 15 decrements)." },
+    { "mnemonic": "SHL", "format": "N", "fixed": { "op": 10, "n": 0 },
+      "semantics": "C = A[3]; A = A << 1; Z = A == 0;", "description": "Shift left; C = bit shifted out." },
+    { "mnemonic": "SHR", "format": "N", "fixed": { "op": 11, "n": 0 },
+      "semantics": "C = A[0]; A = A >> 1; Z = A == 0;", "description": "Shift right; C = bit shifted out." },
+    { "mnemonic": "JMP", "format": "J", "fixed": { "op": 12 }, "syntax": "addr",
+      "semantics": "PC = addr;", "description": "Jump." },
+    { "mnemonic": "JZ", "format": "J", "fixed": { "op": 13 }, "syntax": "addr",
+      "semantics": "if (Z) PC = addr;", "description": "Jump if Z." },
+    { "mnemonic": "JC", "format": "J", "fixed": { "op": 14 }, "syntax": "addr",
+      "semantics": "if (C) PC = addr;", "description": "Jump if C." },
+    { "mnemonic": "HLT", "format": "N", "fixed": { "op": 15, "n": 0 }, "semantics": "halt;",
+      "description": "Stop." }
+  ]
+}
