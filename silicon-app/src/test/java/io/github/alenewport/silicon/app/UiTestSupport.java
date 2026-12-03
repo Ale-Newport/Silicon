@@ -55,17 +55,17 @@ final class UiTestSupport {
     /** Fires KEY_TYPED for each character at {@code target}, and ENTER as KEY_PRESSED/RELEASED. Call on the FX thread. */
     static void typeOn(EventTarget target, String text) {
         for (char c : text.toCharArray()) {
-            if (c == '\n') press(target, KeyCode.ENTER, false, false);
+            if (c == '\n') fireKey(target, KeyCode.ENTER, false, false);
             else Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_TYPED, String.valueOf(c), "", KeyCode.UNDEFINED, false, false, false, false));
         }
     }
 
     /** Presses and releases {@code code} at the scene's focus owner (or the scene), as the OS would. Call on the FX thread. */
     static void press(Scene scene, KeyCode code, boolean shortcut, boolean shift) {
-        press(scene.getFocusOwner() != null ? scene.getFocusOwner() : scene, code, shortcut, shift);
+        fireKey(scene.getFocusOwner() != null ? scene.getFocusOwner() : scene, code, shortcut, shift);
     }
 
-    private static void press(EventTarget target, KeyCode code, boolean shortcut, boolean shift) {
+    private static void fireKey(EventTarget target, KeyCode code, boolean shortcut, boolean shift) {
         for (EventType<KeyEvent> type : List.of(KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED))
             Event.fireEvent(target, new KeyEvent(type, "", "", code, shift, shortcut && !MAC, false, shortcut && MAC));
     }
