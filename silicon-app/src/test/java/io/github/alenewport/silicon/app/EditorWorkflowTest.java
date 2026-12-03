@@ -53,6 +53,7 @@ class EditorWorkflowTest {
             win.doc().markSaved(win.doc().file());
             win.dispose();
         });
+        assertFalse(Files.exists(win.recovery().file()), "a clean exit removes the autosave");
         settings.discard();
     }
 
@@ -255,6 +256,10 @@ class EditorWorkflowTest {
         r.interact(() -> win.saveTo(dir.resolve("kept.silicon")));
         win.flushAutosave();
         assertFalse(Files.exists(rec), "saving removes the recovery copy");
+        placeFromPalette(r, "led", "LED", 6, 0);
+        r.interact(win::autosaveNow);
+        win.flushAutosave();
+        assertTrue(Files.exists(rec), "left for the clean exit in stop() to remove");
     }
 
     @Test
