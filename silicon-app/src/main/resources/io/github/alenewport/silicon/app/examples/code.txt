@@ -1,0 +1,8 @@
+# Code examples: file | title | description. They open as unsaved code tabs.
+hello.s | Hello, RISC-V | Assembly: print a string with putchar, one byte at a time, and return from main.
+factorial.s | Recursive factorial | Assembly: a recursive function with a stack frame; main exits with 7! = 5040. Try Debug and Step.
+primes.sc | Prime numbers | SiliconC: print the primes below 100 with a hand-written number printer.
+upper.sc | Shout back | SiliconC: read lines from the Console and print them in capitals; an empty line ends.
+full-adder.v | Verilog full adder | Two half adders and a truth-table testbench. Open as Schematic turns the full_adder module into a circuit.
+counter.v | Verilog counter | A 4-bit counter and its testbench: Run Testbench prints the count and plots clk, rst and q.
+byte8-multiply.asm | Byte-8 multiply | Assembly for the bundled Byte-8 CPU: 6 x 7 by repeated addition; watch r0 in the CPU view.

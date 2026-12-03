@@ -1,0 +1,589 @@
+{
+  "format": "silicon-project",
+  "version": 1,
+  "name": "Register file",
+  "main": "register file",
+  "circuits": [
+    {
+      "name": "register file",
+      "description": "Four 8-bit registers: with we on, a clk press writes wdata into register waddr; rdata shows register raddr.",
+      "parts": [
+        {
+          "id": "wdata",
+          "type": "SWITCH",
+          "x": 0,
+          "y": 0,
+          "props": {
+            "width": "8",
+            "label": "wdata"
+          }
+        },
+        {
+          "id": "t1",
+          "type": "TUNNEL",
+          "x": 3,
+          "y": 1,
+          "props": {
+            "label": "wdata",
+            "width": "8"
+          }
+        },
+        {
+          "id": "waddr",
+          "type": "SWITCH",
+          "x": 0,
+          "y": 4,
+          "props": {
+            "width": "2",
+            "label": "waddr"
+          }
+        },
+        {
+          "id": "t2",
+          "type": "TUNNEL",
+          "x": 3,
+          "y": 5,
+          "props": {
+            "label": "waddr",
+            "width": "2"
+          }
+        },
+        {
+          "id": "we",
+          "type": "SWITCH",
+          "x": 0,
+          "y": 8,
+          "props": {
+            "label": "we"
+          }
+        },
+        {
+          "id": "t3",
+          "type": "TUNNEL",
+          "x": 3,
+          "y": 9,
+          "props": {
+            "label": "we",
+            "width": "1"
+          }
+        },
+        {
+          "id": "clk",
+          "type": "BUTTON",
+          "x": 0,
+          "y": 12,
+          "props": {
+            "label": "clk"
+          }
+        },
+        {
+          "id": "t4",
+          "type": "TUNNEL",
+          "x": 3,
+          "y": 13,
+          "props": {
+            "label": "clk",
+            "width": "1"
+          }
+        },
+        {
+          "id": "raddr",
+          "type": "SWITCH",
+          "x": 0,
+          "y": 16,
+          "props": {
+            "width": "2",
+            "label": "raddr"
+          }
+        },
+        {
+          "id": "t5",
+          "type": "TUNNEL",
+          "x": 3,
+          "y": 17,
+          "props": {
+            "label": "raddr",
+            "width": "2"
+          }
+        },
+        {
+          "id": "dec",
+          "type": "DECODER",
+          "x": 12,
+          "y": 0,
+          "props": {
+            "select": "2"
+          }
+        },
+        {
+          "id": "t6",
+          "type": "TUNNEL",
+          "x": 12,
+          "y": 1,
+          "mirror": true,
+          "props": {
+            "label": "waddr",
+            "width": "2"
+          }
+        },
+        {
+          "id": "t7",
+          "type": "TUNNEL",
+          "x": 12,
+          "y": 3,
+          "mirror": true,
+          "props": {
+            "label": "we",
+            "width": "1"
+          }
+        },
+        {
+          "id": "t8",
+          "type": "TUNNEL",
+          "x": 18,
+          "y": 1,
+          "props": {
+            "label": "we0",
+            "width": "1"
+          }
+        },
+        {
+          "id": "t9",
+          "type": "TUNNEL",
+          "x": 18,
+          "y": 3,
+          "props": {
+            "label": "we1",
+            "width": "1"
+          }
+        },
+        {
+          "id": "t10",
+          "type": "TUNNEL",
+          "x": 18,
+          "y": 5,
+          "props": {
+            "label": "we2",
+            "width": "1"
+          }
+        },
+        {
+          "id": "t11",
+          "type": "TUNNEL",
+          "x": 18,
+          "y": 7,
+          "props": {
+            "label": "we3",
+            "width": "1"
+          }
+        },
+        {
+          "id": "r0",
+          "type": "DFF",
+          "x": 28,
+          "y": 0,
+          "props": {
+            "width": "8",
+            "label": "r0"
+          }
+        },
+        {
+          "id": "t12",
+          "type": "TUNNEL",
+          "x": 28,
+          "y": 1,
+          "mirror": true,
+          "props": {
+            "label": "wdata",
+            "width": "8"
+          }
+        },
+        {
+          "id": "t13",
+          "type": "TUNNEL",
+          "x": 28,
+          "y": 3,
+          "mirror": true,
+          "props": {
+            "label": "clk",
+            "width": "1"
+          }
+        },
+        {
+          "id": "t14",
+          "type": "TUNNEL",
+          "x": 30,
+          "y": 4,
+          "mirror": true,
+          "props": {
+            "label": "we0",
+            "width": "1"
+          }
+        },
+        {
+          "id": "t15",
+          "type": "TUNNEL",
+          "x": 33,
+          "y": 1,
+          "props": {
+            "label": "r0",
+            "width": "8"
+          }
+        },
+        {
+          "id": "show0",
+          "type": "PROBE",
+          "x": 40,
+          "y": 0,
+          "props": {
+            "width": "8",
+            "radix": "dec",
+            "label": "r0"
+          }
+        },
+        {
+          "id": "t16",
+          "type": "TUNNEL",
+          "x": 40,
+          "y": 1,
+          "mirror": true,
+          "props": {
+            "label": "r0",
+            "width": "8"
+          }
+        },
+        {
+          "id": "r1",
+          "type": "DFF",
+          "x": 28,
+          "y": 10,
+          "props": {
+            "width": "8",
+            "label": "r1"
+          }
+        },
+        {
+          "id": "t17",
+          "type": "TUNNEL",
+          "x": 28,
+          "y": 11,
+          "mirror": true,
+          "props": {
+            "label": "wdata",
+            "width": "8"
+          }
+        },
+        {
+          "id": "t18",
+          "type": "TUNNEL",
+          "x": 28,
+          "y": 13,
+          "mirror": true,
+          "props": {
+            "label": "clk",
+            "width": "1"
+          }
+        },
+        {
+          "id": "t19",
+          "type": "TUNNEL",
+          "x": 30,
+          "y": 14,
+          "mirror": true,
+          "props": {
+            "label": "we1",
+            "width": "1"
+          }
+        },
+        {
+          "id": "t20",
+          "type": "TUNNEL",
+          "x": 33,
+          "y": 11,
+          "props": {
+            "label": "r1",
+            "width": "8"
+          }
+        },
+        {
+          "id": "show1",
+          "type": "PROBE",
+          "x": 40,
+          "y": 10,
+          "props": {
+            "width": "8",
+            "radix": "dec",
+            "label": "r1"
+          }
+        },
+        {
+          "id": "t21",
+          "type": "TUNNEL",
+          "x": 40,
+          "y": 11,
+          "mirror": true,
+          "props": {
+            "label": "r1",
+            "width": "8"
+          }
+        },
+        {
+          "id": "r2",
+          "type": "DFF",
+          "x": 28,
+          "y": 20,
+          "props": {
+            "width": "8",
+            "label": "r2"
+          }
+        },
+        {
+          "id": "t22",
+          "type": "TUNNEL",
+          "x": 28,
+          "y": 21,
+          "mirror": true,
+          "props": {
+            "label": "wdata",
+            "width": "8"
+          }
+        },
+        {
+          "id": "t23",
+          "type": "TUNNEL",
+          "x": 28,
+          "y": 23,
+          "mirror": true,
+          "props": {
+            "label": "clk",
+            "width": "1"
+          }
+        },
+        {
+          "id": "t24",
+          "type": "TUNNEL",
+          "x": 30,
+          "y": 24,
+          "mirror": true,
+          "props": {
+            "label": "we2",
+            "width": "1"
+          }
+        },
+        {
+          "id": "t25",
+          "type": "TUNNEL",
+          "x": 33,
+          "y": 21,
+          "props": {
+            "label": "r2",
+            "width": "8"
+          }
+        },
+        {
+          "id": "show2",
+          "type": "PROBE",
+          "x": 40,
+          "y": 20,
+          "props": {
+            "width": "8",
+            "radix": "dec",
+            "label": "r2"
+          }
+        },
+        {
+          "id": "t26",
+          "type": "TUNNEL",
+          "x": 40,
+          "y": 21,
+          "mirror": true,
+          "props": {
+            "label": "r2",
+            "width": "8"
+          }
+        },
+        {
+          "id": "r3",
+          "type": "DFF",
+          "x": 28,
+          "y": 30,
+          "props": {
+            "width": "8",
+            "label": "r3"
+          }
+        },
+        {
+          "id": "t27",
+          "type": "TUNNEL",
+          "x": 28,
+          "y": 31,
+          "mirror": true,
+          "props": {
+            "label": "wdata",
+            "width": "8"
+          }
+        },
+        {
+          "id": "t28",
+          "type": "TUNNEL",
+          "x": 28,
+          "y": 33,
+          "mirror": true,
+          "props": {
+            "label": "clk",
+            "width": "1"
+          }
+        },
+        {
+          "id": "t29",
+          "type": "TUNNEL",
+          "x": 30,
+          "y": 34,
+          "mirror": true,
+          "props": {
+            "label": "we3",
+            "width": "1"
+          }
+        },
+        {
+          "id": "t30",
+          "type": "TUNNEL",
+          "x": 33,
+          "y": 31,
+          "props": {
+            "label": "r3",
+            "width": "8"
+          }
+        },
+        {
+          "id": "show3",
+          "type": "PROBE",
+          "x": 40,
+          "y": 30,
+          "props": {
+            "width": "8",
+            "radix": "dec",
+            "label": "r3"
+          }
+        },
+        {
+          "id": "t31",
+          "type": "TUNNEL",
+          "x": 40,
+          "y": 31,
+          "mirror": true,
+          "props": {
+            "label": "r3",
+            "width": "8"
+          }
+        },
+        {
+          "id": "mux",
+          "type": "MUX",
+          "x": 52,
+          "y": 0,
+          "props": {
+            "select": "2",
+            "width": "8"
+          }
+        },
+        {
+          "id": "t32",
+          "type": "TUNNEL",
+          "x": 52,
+          "y": 1,
+          "mirror": true,
+          "props": {
+            "label": "r0",
+            "width": "8"
+          }
+        },
+        {
+          "id": "t33",
+          "type": "TUNNEL",
+          "x": 52,
+          "y": 3,
+          "mirror": true,
+          "props": {
+            "label": "r1",
+            "width": "8"
+          }
+        },
+        {
+          "id": "t34",
+          "type": "TUNNEL",
+          "x": 52,
+          "y": 5,
+          "mirror": true,
+          "props": {
+            "label": "r2",
+            "width": "8"
+          }
+        },
+        {
+          "id": "t35",
+          "type": "TUNNEL",
+          "x": 52,
+          "y": 7,
+          "mirror": true,
+          "props": {
+            "label": "r3",
+            "width": "8"
+          }
+        },
+        {
+          "id": "t36",
+          "type": "TUNNEL",
+          "x": 52,
+          "y": 9,
+          "mirror": true,
+          "props": {
+            "label": "raddr",
+            "width": "2"
+          }
+        },
+        {
+          "id": "t37",
+          "type": "TUNNEL",
+          "x": 58,
+          "y": 1,
+          "props": {
+            "label": "rdata",
+            "width": "8"
+          }
+        },
+        {
+          "id": "rdata",
+          "type": "PROBE",
+          "x": 64,
+          "y": 0,
+          "props": {
+            "width": "8",
+            "radix": "dec",
+            "label": "rdata"
+          }
+        },
+        {
+          "id": "t38",
+          "type": "TUNNEL",
+          "x": 64,
+          "y": 1,
+          "mirror": true,
+          "props": {
+            "label": "rdata",
+            "width": "8"
+          }
+        }
+      ],
+      "wires": [],
+      "notes": [
+        {
+          "x": 0,
+          "y": 22,
+          "text": "Tunnels with the same label are connected. The decoder turns waddr and we into one write enable per register."
+        }
+      ]
+    }
+  ],
+  "sources": []
+}

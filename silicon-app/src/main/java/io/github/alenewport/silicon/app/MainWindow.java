@@ -921,6 +921,18 @@ final class MainWindow {
         return addCodeTab(new CodeTab(this, name, lang, text, null, false, SourceLang.isaOf(null, name)));
     }
 
+    /** Opens a bundled example program as an unsaved code tab. */
+    CodeTab openCodeExample(Examples.CodeExample ex) {
+        try {
+            CodeTab c = openUntitledCode(ex.file(), ex.text());
+            status("Opened example program \"" + ex.title() + "\". " + (c.lang() == SourceLang.VERILOG ? "Press Run Testbench." : "Press Run (F5) or Debug (F6)."));
+            return c;
+        } catch (IOException e) {
+            showError("Could not open example", e.getMessage());
+            return null;
+        }
+    }
+
     // ---- learning path -----------------------------------------------------------------------
 
     /** Shows the Learn tab, with {@code c} selected if not null. */
@@ -1327,6 +1339,8 @@ final class MainWindow {
     private void buildMenus() {
         Menu examples = new Menu("Open Example");
         for (Examples.Example ex : Examples.all()) examples.getItems().add(item(ex.title(), null, () -> openExample(ex)));
+        examples.getItems().add(new SeparatorMenuItem());
+        for (Examples.CodeExample ex : Examples.code()) examples.getItems().add(item(ex.title() + " (" + ex.file() + ")", null, () -> openCodeExample(ex)));
         Menu file = new Menu("File", null,
                 item("New Project", sc(KeyCode.N), this::newProject),
                 item("Open...", sc(KeyCode.O), this::open),

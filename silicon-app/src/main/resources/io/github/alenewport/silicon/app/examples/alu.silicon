@@ -1,0 +1,190 @@
+{
+  "format": "silicon-project",
+  "version": 1,
+  "name": "8-bit ALU",
+  "main": "alu",
+  "circuits": [
+    {
+      "name": "alu",
+      "description": "An 8-bit ALU: set a, b and the operation code op, and read the result and the flags.",
+      "parts": [
+        {
+          "id": "a",
+          "type": "SWITCH",
+          "x": 0,
+          "y": 0,
+          "props": {
+            "width": "8",
+            "label": "a"
+          }
+        },
+        {
+          "id": "b",
+          "type": "SWITCH",
+          "x": 0,
+          "y": 4,
+          "props": {
+            "width": "8",
+            "label": "b"
+          }
+        },
+        {
+          "id": "op",
+          "type": "SWITCH",
+          "x": 0,
+          "y": 8,
+          "props": {
+            "width": "4",
+            "label": "op"
+          }
+        },
+        {
+          "id": "alu",
+          "type": "ALU",
+          "x": 16,
+          "y": 0,
+          "props": {
+            "width": "8"
+          }
+        },
+        {
+          "id": "y",
+          "type": "PROBE",
+          "x": 26,
+          "y": 0,
+          "props": {
+            "width": "8",
+            "radix": "dec",
+            "label": "result"
+          }
+        },
+        {
+          "id": "zero",
+          "type": "LED",
+          "x": 26,
+          "y": 2,
+          "props": {
+            "label": "zero",
+            "color": "green"
+          }
+        },
+        {
+          "id": "neg",
+          "type": "LED",
+          "x": 26,
+          "y": 4,
+          "props": {
+            "label": "negative",
+            "color": "yellow"
+          }
+        },
+        {
+          "id": "carry",
+          "type": "LED",
+          "x": 26,
+          "y": 6,
+          "props": {
+            "label": "carry",
+            "color": "blue"
+          }
+        },
+        {
+          "id": "ovf",
+          "type": "LED",
+          "x": 26,
+          "y": 8,
+          "props": {
+            "label": "overflow"
+          }
+        }
+      ],
+      "wires": [
+        [
+          3,
+          1,
+          16,
+          1
+        ],
+        [
+          3,
+          5,
+          10,
+          5
+        ],
+        [
+          10,
+          5,
+          10,
+          3
+        ],
+        [
+          10,
+          3,
+          16,
+          3
+        ],
+        [
+          3,
+          9,
+          12,
+          9
+        ],
+        [
+          12,
+          9,
+          12,
+          5
+        ],
+        [
+          12,
+          5,
+          16,
+          5
+        ],
+        [
+          22,
+          1,
+          26,
+          1
+        ],
+        [
+          22,
+          3,
+          26,
+          3
+        ],
+        [
+          22,
+          5,
+          26,
+          5
+        ],
+        [
+          22,
+          7,
+          26,
+          7
+        ],
+        [
+          22,
+          9,
+          26,
+          9
+        ]
+      ],
+      "notes": [
+        {
+          "x": 0,
+          "y": 14,
+          "text": "op: 0 ADD, 1 SUB, 2 AND, 3 OR, 4 XOR, 5 NOR, 6 NOT a, 7 SLT, 8 SLTU,"
+        },
+        {
+          "x": 0,
+          "y": 16,
+          "text": "9 SHL, 10 SHR, 11 SRA, 12 PASS a. Try a=200 b=100 with ADD: the carry lights."
+        }
+      ]
+    }
+  ],
+  "sources": []
+}
