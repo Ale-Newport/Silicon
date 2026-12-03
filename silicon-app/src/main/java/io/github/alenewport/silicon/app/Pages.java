@@ -17,9 +17,9 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 
 /**
- * Full-size pages next to the circuit workspace (the Computer tab). While one is open, the window's
- * centre becomes a tab pane whose first tab, "Circuits", holds the usual workspace; closing the last
- * page puts the workspace back on its own.
+ * Full-size pages next to the circuit workspace: the Computer and Performance Lab tabs. While one is
+ * open, the window's centre becomes a tab pane whose first tab, "Circuits", holds the usual
+ * workspace; closing the last page puts the workspace back on its own.
  */
 final class Pages {
     private final MainWindow win;
@@ -28,6 +28,7 @@ final class Pages {
     private final TabPane tabs = new TabPane();
     private final Tab mainTab = new Tab("Circuits");
     private ComputerTab computer;
+    private PerfLabTab lab;
 
     Pages(MainWindow win, BorderPane root, Node main) {
         this.win = win;
@@ -55,6 +56,21 @@ final class Pages {
 
     ComputerTab computer() { return computer; }
 
+    /** Opens (or shows) the Performance Lab tab. */
+    PerfLabTab openLab() {
+        if (lab == null) {
+            lab = new PerfLabTab(win);
+            lab.tab.setOnClosed(e -> {
+                lab.dispose();
+                lab = null;
+                closed();
+            });
+            add(lab.tab);
+        }
+        tabs.getSelectionModel().select(lab.tab);
+        return lab;
+    }
+
     /** True when the circuit workspace is what the user sees. */
     boolean showingMain() { return root.getCenter() == main || tabs.getSelectionModel().getSelectedItem() == mainTab; }
 
@@ -62,6 +78,7 @@ final class Pages {
 
     void dispose() {
         if (computer != null) computer.dispose();
+        if (lab != null) lab.dispose();
     }
 
     private void add(Tab t) {
@@ -85,13 +102,18 @@ final class Pages {
         MenuItem boot = new MenuItem("Boot SiliconOS");
         boot.setAccelerator(new KeyCodeCombination(KeyCode.B, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
         boot.setOnAction(e -> openComputer());
-        return new Menu("Computer", null, boot);
+        MenuItem perf = new MenuItem("Performance Lab");
+        perf.setAccelerator(new KeyCodeCombination(KeyCode.L, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
+        perf.setOnAction(e -> openLab());
+        return new Menu("Computer", null, boot, perf);
     }
 
     /** Welcome page cards that open the pages. */
     Node welcomeCards() {
         FlowPane cards = new FlowPane(12, 12, card("Boot SiliconOS", "Run the teaching operating system on the simulated RISC-V computer, with a screen, "
-                + "a serial terminal and time travel.", this::openComputer));
+                + "a serial terminal and time travel.", this::openComputer),
+                card("Performance lab", "Measure programs on pipeline, branch predictor and cache models; sweep parameters and export the results.",
+                        this::openLab));
         Label title = new Label("Computer");
         title.getStyleClass().add("welcome-section");
         return new VBox(14, title, cards);
