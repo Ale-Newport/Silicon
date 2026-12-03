@@ -851,8 +851,6 @@ final class CircuitCanvas extends Region {
         win.status(item == null ? "" : "Click on the sheet to place " + item.name() + " (Shift-click to place several, Escape to stop).");
     }
 
-    boolean isPlacing() { return placing != null; }
-
     /** Places an item in the middle of the view (keyboard placement). */
     void placeAtCenter(Palette.Item item) {
         place(item, item.originFor(center(), win), true);
