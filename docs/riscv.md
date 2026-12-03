@@ -29,10 +29,11 @@ SBI firmware, no device tree, no PLIC, no C/F/D extensions and no PMP.
   `rd` not written). `mepc`/`sepc` bits 1:0 always read as zero.
 * **Misaligned loads/stores/AMOs always trap** with *load/store address misaligned* (cause 4/6,
   `mtval` = virtual address). They are never emulated in hardware.
-* **A extension, single hart**: `aq`/`rl` are ignored because execution is sequentially
-  consistent. The reservation is one physical address (the exact LR address). An SC succeeds only
-  if a reservation for the same physical address is held; every SC clears it, and so does every
-  trap entry. Stores by the same hart do not clear it. Misaligned LR raises load-misaligned; SC
+* **A extension**: `aq`/`rl` are ignored because execution is sequentially consistent. The
+  reservation is one physical address (the exact LR address). An SC succeeds only if a reservation
+  for the same physical address is held; every SC clears it, and so does every trap entry. Stores by
+  the same hart do not clear it; in a multi-hart machine another hart's store to the aligned 8-byte
+  granule does (`snoopStore`, see `docs/multicore.md`). Misaligned LR raises load-misaligned; SC
   and AMOs raise store/AMO misaligned. SC/AMO need write permission (store/AMO page fault) and
   bus errors report *store/AMO access fault*.
 * `mtval` on illegal instruction holds the instruction bits; on `ebreak` it holds the pc; on
@@ -80,7 +81,8 @@ takes part in `csrrs`/`csrrc` read-modify-write, as the spec requires.
 | `mstatush` (RV32) | reads 0 |
 | `sstatus` | view of `mstatus`: SIE, SPIE, SPP, SUM, MXR writable; UXL visible |
 | `misa` | MXL plus A, I, M, S, U; writes ignored |
-| `mvendorid`, `marchid`, `mimpid`, `mhartid`, `mconfigptr` | read 0 |
+| `mvendorid`, `marchid`, `mimpid`, `mconfigptr` | read 0 |
+| `mhartid` | `setHartId` value, 0 by default |
 | `medeleg`, `mideleg` | see delegation |
 | `mie`, `mip`, `sie`, `sip` | `sie`/`sip` are views masked by `mideleg`; only SSIP is writable through `sip` |
 | `mtvec`, `stvec`, `mscratch`, `sscratch`, `mepc`, `sepc`, `mcause`, `scause`, `mtval`, `stval` | standard |
@@ -132,7 +134,8 @@ misses and page walks add nothing. This is a simple documented model, not a timi
 | `0x1000_0000` | 8 B | UART |
 | `0x8000_0000` | configurable | RAM; reset pc |
 
-* **CLINT**: `msip` at +0x0 (bit 0), `mtimecmp` at +0x4000, `mtime` at +0xBFF8. Aligned 4- or
+* **CLINT**: `msip` at +0x0 (bit 0), `mtimecmp` at +0x4000, `mtime` at +0xBFF8 (with several
+  harts: `msip` of hart h at +4h, `mtimecmp` at +0x4000 + 8h, one shared `mtime`). Aligned 4- or
   8-byte accesses only (`msip`: 4); other offsets fault. `mtime` increments once per guest cycle
   (`Device.tick`), `mtimecmp` resets to all ones. MTIP = `mtime >= mtimecmp` (unsigned).
 * **UART** (16550 subset, byte-wide registers): RBR/THR/DLL (0), IER/DLM (1), IIR/FCR (2), LCR
