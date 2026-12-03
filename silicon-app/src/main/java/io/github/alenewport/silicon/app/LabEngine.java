@@ -119,7 +119,7 @@ final class LabEngine implements AutoCloseable {
         job("Running " + w.name() + "...", () -> {
             AtomicReference<RiscvMachine> lastMachine = new AtomicReference<>();
             Supplier<RiscvMachine> program = program(w, lastMachine);
-            PerfLab.SweepResult r = PerfLab.sweep(program, cfg, List.of(workloadAxis(w)));
+            PerfLab.SweepResult r = PerfLab.sweep(program, cfg, List.of(workloadAxis(w), configAxis(cfg)));
             String output = ComputerEngine.renderTerminal(lastMachine.get().uart().output());
             Detail d = detail(w, program, cfg, Math.clamp(windowStart, 0, MAX_WINDOW_START));
             PerfLab.Result res = r.runs().getFirst();
@@ -200,6 +200,44 @@ final class LabEngine implements AutoCloseable {
     }
 
     private static PerfLab.Axis<String> workloadAxis(Workload w) { return new PerfLab.Axis<>("workload", List.of(w.name()), (c, v) -> c); }
+
+    /** A one-value axis naming the configuration, so single runs with different settings tell apart. */
+    private static PerfLab.Axis<String> configAxis(LabConfig cfg) { return new PerfLab.Axis<>("config", List.of(describe(cfg)), (c, v) -> c); }
+
+    /** A short description of {@code c}: core, branch prediction, caches, memory latency and TLB. */
+    static String describe(LabConfig c) {
+        LabConfig.Core core = c.core();
+        LabConfig.Branch b = c.branch();
+        LabConfig.Memory m = c.memory();
+        List<String> parts = new ArrayList<>();
+        parts.add(switch (core.model()) {
+            case IN_ORDER -> core.forwarding() ? "in-order" : "in-order no forwarding";
+            case SUPERSCALAR -> core.width() + "-wide superscalar";
+            case OUT_OF_ORDER -> core.width() + "-wide out-of-order";
+        });
+        parts.add("mul " + core.mulLatency() + " div " + core.divLatency());
+        parts.add(switch (b.kind()) {
+            case STATIC_NOT_TAKEN -> "static not-taken";
+            case STATIC_BTFN -> "static BTFN";
+            case ONE_BIT -> "one-bit " + b.size();
+            case TWO_BIT -> "two-bit " + b.size();
+            case GSHARE -> "gshare " + b.size() + "-bit history";
+        });
+        parts.add(b.btbEntries() == 0 ? "no BTB" : "BTB " + b.btbEntries());
+        if (m.l1d() == null) parts.add("no caches");
+        else {
+            String l1d = cache(m.l1d()), l1i = cache(m.l1i());
+            parts.add((l1i.equals(l1d) ? "L1 " + l1d : "L1I " + l1i + " L1D " + l1d) + " " + m.l1d().lineBytes() + "B lines");
+            parts.add(m.l2() == null ? "no L2" : "L2 " + cache(m.l2()));
+        }
+        parts.add("memory " + m.memoryLatency());
+        parts.add(m.tlbEntries() == 0 ? "no TLB" : "TLB " + m.tlbEntries());
+        return String.join(", ", parts);
+    }
+
+    private static String cache(CacheConfig c) {
+        return (c.sizeBytes() % 1024 == 0 ? (c.sizeBytes() >> 10) + "K" : c.sizeBytes() + "B") + " " + c.ways() + "-way";
+    }
 
     private static Table append(Table a, Table b) {
         if (a == null || !a.columns().equals(b.columns())) return b;

@@ -128,15 +128,15 @@ class ComputerAndLabUiTest {
         waitFor("a result row", () -> fx(r, () -> lab.guestTable().getItems().size() == 1));
         List<Object> row = fx(r, () -> lab.guestTable().getItems().getFirst());
         assertEquals("sort", row.getFirst());
-        assertEquals("HALTED", row.get(2));
+        assertEquals("HALTED", row.get(3));
 
         Path csv = Files.createTempFile("silicon-lab", ".csv");
         r.interact(() -> lab.export(csv, false));
         lab.lab().sync();
         List<String> lines = Files.readAllLines(csv);
         assertEquals(2, lines.size());
-        assertTrue(lines.get(0).startsWith("workload,model,stop,instructions,cycles,ipc"), lines.get(0));
-        assertTrue(lines.get(1).startsWith("sort,in-order 5-stage,HALTED,"), lines.get(1));
+        assertTrue(lines.get(0).startsWith("workload,config,model,stop,instructions,cycles,ipc"), lines.get(0));
+        assertTrue(lines.get(1).startsWith("sort,\"in-order, mul 3 div 20, two-bit 512, BTB 64, L1 16K 4-way 64B lines, L2 256K 8-way, memory 100, TLB 32\",in-order 5-stage,HALTED,"), lines.get(1));
         Files.delete(csv);
 
         r.interact(() -> {

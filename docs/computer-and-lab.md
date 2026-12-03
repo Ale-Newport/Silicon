@@ -83,8 +83,8 @@ entries, BTB entries; caches on or off, L1I/L1D size and ways, line size, an opt
 latency; TLB entries. Other values are those of `LabConfig.DEFAULT`. Invalid cache geometries are
 reported next to the buttons.
 
-**Run** adds a row to the results (rows accumulate while their columns match; **Clear Results**
-empties them). **Sweep** runs one parameter over fixed values (L1D size 1-64 KiB, L1D
+**Run** adds a row to the results, with a `config` column describing the configuration (rows
+accumulate while their columns match; **Clear Results** empties them). **Sweep** runs one parameter over fixed values (L1D size 1-64 KiB, L1D
 associativity 1-16, every predictor, every pipeline model, forwarding on/off, memory latency
 25-400) on top of the configuration and replaces the results with the sweep.
 
