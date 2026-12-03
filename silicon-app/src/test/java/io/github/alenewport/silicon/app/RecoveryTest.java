@@ -1,0 +1,61 @@
+package io.github.alenewport.silicon.app;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import io.github.alenewport.silicon.schematic.ProjectIO;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class RecoveryTest {
+    /** A pid that cannot belong to a running process. */
+    private static final long DEAD_PID = Long.MAX_VALUE - 7;
+
+    @Test
+    void autosaveOfADeadProcessIsOfferedAndCanBeDiscarded(@TempDir Path dir) throws Exception {
+        Document doc = Document.blank();
+        new Recovery(dir, DEAD_PID).write(doc.json(), dir.resolve("work.silicon"));
+
+        Recovery mine = new Recovery(dir);
+        List<Recovery.Candidate> found = mine.orphans();
+        assertEquals(1, found.size());
+        assertEquals(dir.resolve("work.silicon").toAbsolutePath(), found.getFirst().original());
+        assertEquals(doc.json(), ProjectIO.toJson(found.getFirst().load()));
+        found.getFirst().discard();
+        assertTrue(mine.orphans().isEmpty());
+    }
+
+    @Test
+    void ownAndLiveAutosavesAreNotOrphans(@TempDir Path dir) throws Exception {
+        Recovery mine = new Recovery(dir);
+        mine.write(Document.blank().json(), null);
+        assertTrue(Files.exists(mine.file()));
+        assertTrue(mine.orphans().isEmpty(), "this process is alive");
+        mine.clear();
+        assertFalse(Files.exists(mine.file()));
+    }
+
+    @Test
+    void untitledAutosaveHasNoOriginalPath(@TempDir Path dir) throws Exception {
+        new Recovery(dir, DEAD_PID).write(Document.blank().json(), null);
+        assertNull(new Recovery(dir).orphans().getFirst().original());
+    }
+
+    @Test
+    void recentFilesAreMostRecentFirstAndBounded(@TempDir Path dir) {
+        Settings s = Settings.isolated(dir);
+        try {
+            for (int i = 0; i < Settings.MAX_RECENT + 3; i++) s.addRecent(dir.resolve("f" + i + ".silicon"));
+            s.addRecent(dir.resolve("f5.silicon"));
+            List<Path> r = s.recentFiles();
+            assertEquals(Settings.MAX_RECENT, r.size());
+            assertEquals(dir.resolve("f5.silicon").toAbsolutePath(), r.getFirst());
+            assertEquals(1, r.stream().filter(p -> p.getFileName().toString().equals("f5.silicon")).count());
+            assertTrue(s.existingRecentFiles().isEmpty(), "none of them exist on disk");
+        } finally {
+            s.discard();
+        }
+    }
+}

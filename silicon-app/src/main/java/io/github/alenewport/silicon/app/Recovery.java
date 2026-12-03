@@ -1,0 +1,102 @@
+package io.github.alenewport.silicon.app;
+
+import io.github.alenewport.silicon.schematic.Project;
+import io.github.alenewport.silicon.schematic.ProjectIO;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Crash recovery. While a document has unsaved changes it is autosaved to
+ * {@code recovery-<pid>.silicon} in the data directory; a clean exit or a save deletes the file.
+ * A recovery file whose process is no longer running is therefore left over from an unclean exit.
+ * Per-process files keep several running instances from overwriting each other.
+ */
+final class Recovery {
+    /** Recoverable work left by a process that is gone. */
+    record Candidate(Path file, Path original, FileTime saved) {
+        Project load() throws IOException { return ProjectIO.load(file); }
+
+        void discard() throws IOException {
+            Files.deleteIfExists(file);
+            Files.deleteIfExists(originFile(file));
+        }
+    }
+
+    private final Path dir;
+    private final long pid;
+
+    Recovery(Path dir, long pid) {
+        this.dir = dir;
+        this.pid = pid;
+    }
+
+    Recovery(Path dir) { this(dir, ProcessHandle.current().pid()); }
+
+    Path file() { return dir.resolve("recovery-" + pid + ".silicon"); }
+
+    private static Path originFile(Path recoveryFile) {
+        String n = recoveryFile.getFileName().toString();
+        return recoveryFile.resolveSibling(n.substring(0, n.length() - ".silicon".length()) + ".origin");
+    }
+
+    /** Atomically writes the autosave copy and remembers where the document lives (if saved before). */
+    void write(String json, Path original) throws IOException {
+        Files.createDirectories(dir);
+        writeAtomic(file(), json);
+        Path origin = originFile(file());
+        if (original == null) Files.deleteIfExists(origin);
+        else writeAtomic(origin, original.toAbsolutePath().toString());
+    }
+
+    private void writeAtomic(Path target, String text) throws IOException {
+        Path tmp = Files.createTempFile(dir, ".recovery-", ".tmp");
+        try {
+            Files.writeString(tmp, text, StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
+
+    /** Removes this process's autosave (after a save, or on a clean exit). */
+    void clear() throws IOException {
+        Files.deleteIfExists(file());
+        Files.deleteIfExists(originFile(file()));
+    }
+
+    /** Autosaves left behind by processes that are no longer running, newest first. */
+    List<Candidate> orphans() throws IOException {
+        List<Candidate> out = new ArrayList<>();
+        if (!Files.isDirectory(dir)) return out;
+        try (DirectoryStream<Path> ds = Files.newDirectoryStream(dir, "recovery-*.silicon")) {
+            for (Path f : ds) {
+                String n = f.getFileName().toString();
+                long owner;
+                try {
+                    owner = Long.parseLong(n.substring("recovery-".length(), n.length() - ".silicon".length()));
+                } catch (NumberFormatException e) {
+                    continue;
+                }
+                if (owner == pid || ProcessHandle.of(owner).map(ProcessHandle::isAlive).orElse(false)) continue;
+                Path origin = originFile(f);
+                Path original = Files.exists(origin) ? Path.of(Files.readString(origin, StandardCharsets.UTF_8).trim()) : null;
+                out.add(new Candidate(f, original, Files.getLastModifiedTime(f)));
+            }
+        }
+        out.sort(Comparator.comparing(Candidate::saved).reversed());
+        return out;
+    }
+}
