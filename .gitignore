@@ -39,3 +39,6 @@ docs/launch/
 *.key
 *.keystore
 *.mobileprovision
+
+# Test tool databases
+.jqwik-database
