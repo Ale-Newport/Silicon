@@ -1,0 +1,90 @@
+{
+  "name": "Word-16",
+  "id": "word16",
+  "description": "16-bit load/store RISC: eight 16-bit registers, byte-addressed 64 KiB little-endian memory, compare-and-branch (no flags), CALL/RET on a descending stack.",
+  "wordSize": 16,
+  "dataWidth": 16,
+  "addressWidth": 16,
+  "endianness": "little",
+  "memory": { "cells": 65536, "cellBits": 8 },
+  "registers": [
+    { "name": "PC", "width": 16, "role": "pc" },
+    { "name": "SP", "width": 16, "role": "sp" }
+  ],
+  "registerFile": { "name": "R", "count": 8, "width": 16, "names": ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7"] },
+  "formats": [
+    { "name": "R", "length": 16, "fields": [
+      { "name": "op", "bits": "15:12", "kind": "opcode" },
+      { "name": "rd", "bits": "11:9", "kind": "register" },
+      { "name": "rs", "bits": "8:6", "kind": "register" },
+      { "name": "rt", "bits": "5:3", "kind": "register" },
+      { "name": "fn", "bits": "2:0", "kind": "opcode" } ] },
+    { "name": "I", "length": 16, "fields": [
+      { "name": "op", "bits": "15:12", "kind": "opcode" },
+      { "name": "rd", "bits": "11:9", "kind": "register" },
+      { "name": "rs", "bits": "8:6", "kind": "register" },
+      { "name": "imm", "bits": "5:0", "kind": "simm" } ] },
+    { "name": "B", "length": 16, "fields": [
+      { "name": "op", "bits": "15:12", "kind": "opcode" },
+      { "name": "rs", "bits": "11:9", "kind": "register" },
+      { "name": "rt", "bits": "8:6", "kind": "register" },
+      { "name": "target", "bits": "5:0", "kind": "pcrel", "scale": 2 } ] },
+    { "name": "J", "length": 16, "fields": [
+      { "name": "op", "bits": "15:12", "kind": "opcode" },
+      { "name": "target", "bits": "11:0", "kind": "pcrel", "scale": 2 } ] },
+    { "name": "L", "length": 32, "fields": [
+      { "name": "op", "bits": "15:12", "kind": "opcode" },
+      { "name": "rd", "bits": "11:9", "kind": "register" },
+      { "name": "imm", "bits": "31:16", "kind": "imm" } ] },
+    { "name": "S", "length": 16, "fields": [
+      { "name": "op", "bits": "15:12", "kind": "opcode" },
+      { "name": "rd", "bits": "11:9", "kind": "register" },
+      { "name": "rs", "bits": "8:6", "kind": "register" },
+      { "name": "fn", "bits": "5:0", "kind": "opcode" } ] }
+  ],
+  "instructions": [
+    { "mnemonic": "ADD", "format": "R", "fixed": { "op": 0, "fn": 0 }, "syntax": "rd, rs, rt", "semantics": "R[rd] = R[rs] + R[rt];" },
+    { "mnemonic": "SUB", "format": "R", "fixed": { "op": 0, "fn": 1 }, "syntax": "rd, rs, rt", "semantics": "R[rd] = R[rs] - R[rt];" },
+    { "mnemonic": "AND", "format": "R", "fixed": { "op": 0, "fn": 2 }, "syntax": "rd, rs, rt", "semantics": "R[rd] = R[rs] & R[rt];" },
+    { "mnemonic": "OR", "format": "R", "fixed": { "op": 0, "fn": 3 }, "syntax": "rd, rs, rt", "semantics": "R[rd] = R[rs] | R[rt];" },
+    { "mnemonic": "XOR", "format": "R", "fixed": { "op": 0, "fn": 4 }, "syntax": "rd, rs, rt", "semantics": "R[rd] = R[rs] ^ R[rt];" },
+    { "mnemonic": "SHL", "format": "R", "fixed": { "op": 0, "fn": 5 }, "syntax": "rd, rs, rt", "semantics": "R[rd] = R[rs] << R[rt][3:0];" },
+    { "mnemonic": "SHR", "format": "R", "fixed": { "op": 0, "fn": 6 }, "syntax": "rd, rs, rt", "semantics": "R[rd] = R[rs] >> R[rt][3:0];" },
+    { "mnemonic": "SRA", "format": "R", "fixed": { "op": 0, "fn": 7 }, "syntax": "rd, rs, rt", "semantics": "R[rd] = sra(R[rs], R[rt][3:0]);" },
+
+    { "mnemonic": "MUL", "format": "R", "fixed": { "op": 1, "fn": 0 }, "syntax": "rd, rs, rt", "cycles": 4, "semantics": "R[rd] = R[rs] * R[rt];" },
+    { "mnemonic": "DIVU", "format": "R", "fixed": { "op": 1, "fn": 1 }, "syntax": "rd, rs, rt", "cycles": 16,
+      "semantics": "R[rd] = R[rs] / R[rt];", "description": "Unsigned divide; x / 0 = 0xFFFF." },
+    { "mnemonic": "REMU", "format": "R", "fixed": { "op": 1, "fn": 2 }, "syntax": "rd, rs, rt", "cycles": 16,
+      "semantics": "R[rd] = R[rs] % R[rt];", "description": "Unsigned remainder; x % 0 = x." },
+    { "mnemonic": "SLT", "format": "R", "fixed": { "op": 1, "fn": 3 }, "syntax": "rd, rs, rt", "semantics": "R[rd] = slt(R[rs], R[rt]);" },
+    { "mnemonic": "SLTU", "format": "R", "fixed": { "op": 1, "fn": 4 }, "syntax": "rd, rs, rt", "semantics": "R[rd] = R[rs] < R[rt];" },
+    { "mnemonic": "MOV", "format": "R", "fixed": { "op": 1, "fn": 5, "rt": 0 }, "syntax": "rd, rs", "semantics": "R[rd] = R[rs];" },
+
+    { "mnemonic": "ADDI", "format": "I", "fixed": { "op": 2 }, "syntax": "rd, rs, imm", "semantics": "R[rd] = R[rs] + imm;" },
+    { "mnemonic": "LW", "format": "I", "fixed": { "op": 3 }, "syntax": "rd, imm(rs)", "cycles": 2, "semantics": "R[rd] = M2[R[rs] + imm];" },
+    { "mnemonic": "SW", "format": "I", "fixed": { "op": 4 }, "syntax": "rd, imm(rs)", "cycles": 2, "semantics": "M2[R[rs] + imm] = R[rd];" },
+    { "mnemonic": "LB", "format": "I", "fixed": { "op": 5 }, "syntax": "rd, imm(rs)", "cycles": 2, "semantics": "R[rd] = M[R[rs] + imm];" },
+    { "mnemonic": "SB", "format": "I", "fixed": { "op": 6 }, "syntax": "rd, imm(rs)", "cycles": 2, "semantics": "M[R[rs] + imm] = R[rd][7:0];" },
+
+    { "mnemonic": "BEQ", "format": "B", "fixed": { "op": 7 }, "syntax": "rs, rt, target", "semantics": "if (R[rs] == R[rt]) PC = target;" },
+    { "mnemonic": "BNE", "format": "B", "fixed": { "op": 8 }, "syntax": "rs, rt, target", "semantics": "if (R[rs] != R[rt]) PC = target;" },
+    { "mnemonic": "BLT", "format": "B", "fixed": { "op": 9 }, "syntax": "rs, rt, target", "semantics": "if (slt(R[rs], R[rt])) PC = target;" },
+    { "mnemonic": "BGE", "format": "B", "fixed": { "op": 10 }, "syntax": "rs, rt, target", "semantics": "if (sge(R[rs], R[rt])) PC = target;" },
+    { "mnemonic": "BLTU", "format": "B", "fixed": { "op": 11 }, "syntax": "rs, rt, target", "semantics": "if (R[rs] < R[rt]) PC = target;" },
+    { "mnemonic": "JMP", "format": "J", "fixed": { "op": 12 }, "syntax": "target", "semantics": "PC = target;" },
+    { "mnemonic": "CALL", "format": "J", "fixed": { "op": 13 }, "syntax": "target", "cycles": 2, "semantics": "push(PC); PC = target;" },
+    { "mnemonic": "LI", "format": "L", "fixed": { "op": 14 }, "syntax": "rd, imm", "cycles": 2, "semantics": "R[rd] = imm;",
+      "description": "Load a 16-bit constant (32-bit instruction)." },
+
+    { "mnemonic": "HLT", "format": "S", "fixed": { "op": 15, "fn": 0, "rd": 0, "rs": 0 }, "semantics": "halt;" },
+    { "mnemonic": "RET", "format": "S", "fixed": { "op": 15, "fn": 1, "rd": 0, "rs": 0 }, "cycles": 2, "semantics": "pop(PC);" },
+    { "mnemonic": "JR", "format": "S", "fixed": { "op": 15, "fn": 2, "rd": 0 }, "syntax": "rs", "semantics": "PC = R[rs];" },
+    { "mnemonic": "PUSH", "format": "S", "fixed": { "op": 15, "fn": 3, "rd": 0 }, "syntax": "rs", "cycles": 2, "semantics": "push(R[rs]);" },
+    { "mnemonic": "POP", "format": "S", "fixed": { "op": 15, "fn": 4, "rs": 0 }, "syntax": "rd", "cycles": 2, "semantics": "pop(R[rd]);" },
+    { "mnemonic": "NOP", "format": "S", "fixed": { "op": 15, "fn": 5, "rd": 0, "rs": 0 }, "semantics": "" },
+    { "mnemonic": "CALLR", "format": "S", "fixed": { "op": 15, "fn": 6, "rd": 0 }, "syntax": "rs", "cycles": 2, "semantics": "push(PC); PC = R[rs];" },
+    { "mnemonic": "GETSP", "format": "S", "fixed": { "op": 15, "fn": 7, "rs": 0 }, "syntax": "rd", "semantics": "R[rd] = SP;" },
+    { "mnemonic": "SETSP", "format": "S", "fixed": { "op": 15, "fn": 8, "rd": 0 }, "syntax": "rs", "semantics": "SP = R[rs];" }
+  ]
+}
