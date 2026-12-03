@@ -36,8 +36,8 @@ final class Sema {
             this.name = name; this.type = type; this.pos = pos; this.global = global; this.param = param;
         }
 
-        public String name() { return name; }
-        public Type type() { return type; }
+        @Override public String name() { return name; }
+        @Override public Type type() { return type; }
 
         /** True when the variable lives in memory rather than in a virtual register. */
         boolean inMemory() { return global || addressTaken || type.isVolatile || !type.isScalar(); }
@@ -52,8 +52,8 @@ final class Sema {
 
         Func(String name, Type type, Pos pos) { this.name = name; this.type = type; this.pos = pos; }
 
-        public String name() { return name; }
-        public Type type() { return type; }
+        @Override public String name() { return name; }
+        @Override public Type type() { return type; }
     }
 
     /** The checked program handed to lowering. */
@@ -501,8 +501,8 @@ final class Sema {
             }
             case Switch sw -> switchStmt(sw);
             case Case c -> diag.error(c.pos(), (c.value == null ? "'default'" : "'case'") + " label must appear directly inside a switch body");
-            case Asm a -> { }
-            case Empty e -> { }
+            case Asm _ -> { }
+            case Empty _ -> { }
         }
     }
 
@@ -552,9 +552,9 @@ final class Sema {
     /** True if execution can fall off the end of {@code s}. */
     static boolean completes(Stmt s) {
         return switch (s) {
-            case Return r -> false;
-            case Break b -> false;
-            case Continue c -> false;
+            case Return _ -> false;
+            case Break _ -> false;
+            case Continue _ -> false;
             case Block b -> {
                 for (Stmt x : b.stmts()) if (!completes(x)) yield false;
                 yield true;
@@ -580,7 +580,7 @@ final class Sema {
     /** True if {@code s} contains a break that leaves the enclosing loop or switch. */
     private static boolean breaks(Stmt s) {
         return switch (s) {
-            case Break b -> true;
+            case Break _ -> true;
             case Block b -> b.stmts().stream().anyMatch(Sema::breaks);
             case If i -> breaks(i.then()) || (i.otherwise() != null && breaks(i.otherwise()));
             default -> false;  // nested loops and switches own their breaks
@@ -604,9 +604,9 @@ final class Sema {
         return switch (e) {
             case Ident id -> id.sym instanceof Var;
             case Unary u -> u.op.equals("*");
-            case Index ix -> true;
+            case Index _ -> true;
             case Member m -> m.arrow || isLvalue(m.e);
-            case StrLit s -> true;
+            case StrLit _ -> true;
             default -> false;
         };
     }
@@ -656,7 +656,7 @@ final class Sema {
 
     private void expr(Expr e) {
         switch (e) {
-            case IntLit l -> { }
+            case IntLit _ -> { }
             case StrLit s -> s.type = Type.array(Type.CHAR, s.bytes.length() + 1);
             case Ident id -> {
                 Sym s = lookup(id.name);

@@ -308,11 +308,11 @@ final class Lower {
                 jump(head);
                 at(exit);
             }
-            case Break b -> {
+            case Break _ -> {
                 jump(breaks.peek());
                 deadBlock();
             }
-            case Continue c -> {
+            case Continue _ -> {
                 jump(continues.peek());
                 deadBlock();
             }
@@ -327,9 +327,9 @@ final class Lower {
                 deadBlock();
             }
             case Switch sw -> switchStmt(sw);
-            case Case c -> throw new AssertionError("case outside switch");
+            case Case _ -> throw new AssertionError("case outside switch");
             case Asm a -> emit(Kind.ASM).text = a.text();
-            case Empty e -> { }
+            case Empty _ -> { }
         }
     }
 
@@ -508,7 +508,7 @@ final class Lower {
                 }
                 yield load(lvalue(id), id.type);
             }
-            case VaStart v -> {
+            case VaStart _ -> {
                 Insn i = emit(Kind.VASTART);
                 i.dst = f.newReg();
                 yield i.dst;
