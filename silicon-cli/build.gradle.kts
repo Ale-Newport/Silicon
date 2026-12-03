@@ -9,3 +9,7 @@ application {
     mainClass = "io.github.alenewport.silicon.cli.SiliconCli"
     applicationName = "silicon"
 }
+
+tasks.jar {
+    manifest { attributes("Implementation-Version" to project.version) }
+}
