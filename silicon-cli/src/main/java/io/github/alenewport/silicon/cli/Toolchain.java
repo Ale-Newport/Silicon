@@ -52,8 +52,14 @@ final class Toolchain {
         }
     }
 
+    /** Writes an output file; {@code -} means standard output. */
     static void write(Path file, byte[] data) throws IOException {
-        Files.write(file, data);
+        if (file.toString().equals("-")) {
+            System.out.write(data);
+            System.out.flush();
+        } else {
+            Files.write(file, data);
+        }
     }
 
     /** Parses ELF bytes read from {@code file}, naming the file in errors. */
