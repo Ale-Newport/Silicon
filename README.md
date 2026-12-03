@@ -22,7 +22,7 @@ RISC-V computer — all in one open-source Java application for macOS, Linux and
 | Layer | What you get | Docs |
 | --- | --- | --- |
 | Digital logic | Deterministic discrete-event simulator with 0/1/X/Z values, propagation delays, buses up to 64 bits, wired resolution, hierarchy, switch-level MOSFETs, a compiled cycle mode, equivalence checking and timing analysis | [logic](docs/logic.md) |
-| Circuit editor | JavaFX desktop app: part palette, wiring with auto-routing, subcircuits, inspector, live values, diagnostics, timing diagram, undo/redo, autosave and crash recovery, bundled examples | [architecture](docs/architecture.md) |
+| Desktop app | Circuit editor (palette, auto-routed wiring, subcircuits, inspector, live values, diagnostics, timing diagram, undo/redo, autosave and crash recovery); a code workspace for assembly, SiliconC and Verilog with a CPU view; a Computer tab that boots SiliconOS with time travel; a Performance Lab; a learning path of checked challenges | [app](docs/app.md), [computer & lab](docs/computer-and-lab.md) |
 | Building blocks | ALUs, adders, multipliers, registers, counters, RAM/ROM, caches, DRAM timing, MESI coherence | [memory & performance](docs/memory-and-performance.md) |
 | CPUs | An ISA designer with three bundled teaching CPUs (4-, 8- and 16-bit), one also built gate by gate; an RV32/RV64 IMA + Zicsr/Zifencei hart with M/S/U modes, Sv32/Sv39 and a TLB | [ISA designer](docs/isa-designer.md), [RISC-V](docs/riscv.md) |
 | Toolchain | Two-pass RISC-V assembler, disassembler, ELF reader/writer, static linker and loader; SiliconC, a small C-inspired compiler with an optimizer | [assembler](docs/assembler.md), [SiliconC](docs/siliconc.md) |
@@ -31,6 +31,15 @@ RISC-V computer — all in one open-source Java application for macOS, Linux and
 | SiliconOS | A small operating system that really boots on the simulated computer: firmware, paging kernel, processes with U-mode isolation, preemptive scheduler, syscalls, a filesystem, a shell, a framebuffer GUI and eight self-checking guest benchmarks | [OS](docs/os.md) |
 | Debugging & performance | Record-and-replay time-travel debugger (reverse step and continue, watchpoints, exact replay); a performance lab with pipeline, cache, branch-predictor and TLB models; JMH benchmarks of the host engines | [debugger](docs/debugger.md), [memory & performance](docs/memory-and-performance.md) |
 | Command line | `silicon sim`, `asm`, `link`, `disasm`, `cc`, `run`, `isa`, `boot` | [CLI](docs/cli.md) |
+
+## Screenshots
+
+| | |
+| --- | --- |
+| ![SiliconOS desktop in the Computer tab, paused with time-travel controls](docs/media/computer.png) | ![Code workspace stepping a SiliconC program in the CPU view](docs/media/code.png) |
+| SiliconOS in the Computer tab, paused for reverse stepping | Code workspace and CPU view |
+| ![Learning path: half adder challenge passed](docs/media/learn.png) | ![Performance Lab pipeline diagram](docs/media/pipeline.png) |
+| Learning path | Performance Lab pipeline diagram |
 
 ## Try it in a terminal
 
