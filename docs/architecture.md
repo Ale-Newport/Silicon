@@ -16,7 +16,9 @@ flowchart LR
         cc[cc<br/>SiliconC compiler]
         mem[mem<br/>bus, RAM, caches, coherence]
         dev[dev / gpu<br/>devices, virtual GPU]
-        perf[perf<br/>pipeline + performance models]
+        perf[perf<br/>pipeline + performance models,<br/>performance lab]
+        debug[debug<br/>time-travel debugger]
+        os[os<br/>SiliconOS build + SFS disks]
     end
     cli[silicon-cli] --> core
     app[silicon-app<br/>JavaFX] --> core
@@ -30,6 +32,9 @@ flowchart LR
     cc -->|assembly text| asm
     asm -->|images| riscv
     perf -->|retired-instruction trace| riscv
+    debug -->|snapshots + replay| riscv
+    os -->|compiles with| cc
+    os -->|boots on| riscv
 ```
 
 ## Design rules
@@ -75,6 +80,14 @@ are registered in a `PartLibrary`; the editor's palette lists whatever is regist
 - `mem.cache`, `mem.coherence`, `perf`: caches, DRAM, MESI coherence and trace-driven pipeline,
   superscalar and out-of-order timing models that consume the retired-instruction stream of any
   CPU (`docs/memory-and-performance.md`).
+- `cpu.riscv.multicore`: a deterministic 1–8 hart machine (round-robin with a quantum) with MESI
+  coherence statistics (`docs/multicore.md`).
+- `debug`: a record-and-replay time-travel debugger over `RiscvMachine`/`RiscvComputer` snapshots
+  (`docs/debugger.md`); `perf.lab` runs workloads under chosen timing models and exports tables.
+- `asm`, `elf`: the RISC-V assembler, disassembler, ELF reader/writer, linker and loader
+  (`docs/assembler.md`).
+- `hdl`: the Verilog subset — parser, simulation, schematic translation and export (`docs/hdl.md`).
+- `isa`: the ISA designer, its assembler and the bundled teaching CPUs (`docs/isa-designer.md`).
 - `cc`: the SiliconC compiler (front end, IR, optimizer, RV32IM code generator;
   `docs/siliconc.md`).
 - `os`: SiliconOS, a small operating system for the RISC-V computer (firmware, Sv32 kernel,
