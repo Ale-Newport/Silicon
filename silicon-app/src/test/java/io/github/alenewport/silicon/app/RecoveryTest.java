@@ -45,7 +45,11 @@ class RecoveryTest {
         java.time.Instant started = ProcessHandle.current().info().startInstant().orElseThrow();
         Files.setLastModifiedTime(mine.file(), FileTime.from(started.minusSeconds(3600)));
         assertTrue(Recovery.isOrphan(ProcessHandle.current().pid(), Files.getLastModifiedTime(mine.file())));
-        assertEquals(mine.file(), mine.orphans().getFirst().file(), "a reused pid (here our own) does not hide older work");
+        Recovery.Candidate old = mine.orphans().getFirst();   // a reused pid (here our own) does not hide older work
+        assertNotEquals(mine.file(), old.file(), "set aside so this process's autosaves cannot overwrite it");
+        mine.write(Document.blank().json(), null);
+        assertTrue(Files.exists(old.file()));
+        assertEquals(List.of(old.file()), mine.orphans().stream().map(Recovery.Candidate::file).toList(), "still offered after a new autosave");
     }
 
     @Test
