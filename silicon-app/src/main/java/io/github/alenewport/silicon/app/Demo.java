@@ -31,7 +31,7 @@ import javax.imageio.ImageIO;
  * where the scripted pointer is.
  */
 final class Demo {
-    static final List<String> SCRIPTS = List.of("gates", "full-adder", "counter");
+    static final List<String> SCRIPTS = List.of("gates", "full-adder", "counter", "computer");
     static final int WIDTH = 1280, HEIGHT = 800, FPS = 15;
 
     private final MainWindow win;
@@ -73,6 +73,7 @@ final class Demo {
                 case "gates" -> gates();
                 case "full-adder" -> fullAdder();
                 case "counter" -> counter();
+                case "computer" -> computer();
                 default -> throw new IllegalArgumentException(script);
             }
             System.out.println("Wrote " + frameNo + " frames to " + out.toAbsolutePath());
@@ -191,6 +192,52 @@ final class Demo {
         });
         clickNode(win.runButton());
         hold(8);
+    }
+
+    /** Boots SiliconOS in the Computer tab, runs hello and the GUI, then steps back in time. */
+    private void computer() throws Exception {
+        ComputerTab c = fx(() -> win.pages().openComputer());
+        fx(() -> {
+            c.setSpeed(3_000_000);
+            return null;
+        });
+        for (int i = 0; i < 20 * FPS && !fx(() -> c.engine().frame().terminal().endsWith("$ ")); i++) hold(0.1);
+        hold(0.5);
+        movePointer(fx(() -> center(c.terminal())), 10);
+        for (String line : List.of("hello time travel\n", "gui\n")) {
+            for (char ch : line.toCharArray()) {
+                c.engine().serial(String.valueOf(ch));
+                hold(0.08);
+            }
+            hold(1.2);
+        }
+        Bounds b = fx(() -> c.screen().localToScene(c.screen().getBoundsInLocal()));
+        for (double[] p : new double[][]{{0.3, 0.3}, {0.6, 0.45}, {0.45, 0.7}}) {
+            Point2D to = new Point2D(b.getMinX() + p[0] * b.getWidth(), b.getMinY() + p[1] * b.getHeight());
+            Point2D from = pointer;
+            for (int i = 1; i <= 10; i++) {
+                pointer = from.add(to.subtract(from).multiply(i / 10.0));
+                Point2D at = pointer;
+                fx(() -> {
+                    Event.fireEvent(c.screen(), mouse(MouseEvent.MOUSE_MOVED, at, 0, false));
+                    return null;
+                });
+                frame();
+            }
+        }
+        for (char ch : "Hi!".toCharArray()) {
+            c.engine().key(true, ch);
+            c.engine().key(false, ch);
+            hold(0.2);
+        }
+        hold(1);
+        clickNode(c.runButton());
+        hold(0.6);
+        for (int i = 0; i < 3; i++) {
+            clickNode(c.reverseStepButton());
+            hold(0.4);
+        }
+        hold(1.5);
     }
 
     // ---- actions -------------------------------------------------------------------------------
