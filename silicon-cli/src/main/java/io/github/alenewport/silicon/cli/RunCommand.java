@@ -118,7 +118,7 @@ final class RunCommand implements Callable<Integer> {
 
     private ExecutionListener tracer(Disassembler d) {
         return r -> {
-            if (traced++ < trace) System.err.printf("trace: %8x: %08x  %s%n", r.pc(), r.raw(), d.disassemble((int) r.raw(), r.pc()));
+            if (traced++ < trace) System.err.printf("trace: %8x: %08x  %s\n", r.pc(), r.raw(), d.disassemble((int) r.raw(), r.pc()));
         };
     }
 

@@ -34,12 +34,17 @@ final class Toolchain {
     /** SiliconC runtime libraries compiled with every program unless {@code --nostdlib}. */
     static final List<String> STDLIB = List.of("lib/string.sc", "lib/fmt.sc", "lib/uart.sc", "lib/csr.sc");
 
-    /** Reads a whole file, refusing directories and files over {@link #MAX_INPUT} bytes. */
+    /**
+     * Reads a whole file, refusing directories and anything over {@link #MAX_INPUT} bytes (counted
+     * while reading, so endless devices and pipes are refused too).
+     */
     static byte[] read(Path file) throws IOException {
         if (Files.isDirectory(file)) throw new IllegalArgumentException(file + ": is a directory");
-        long size = Files.size(file);
-        if (size > MAX_INPUT) throw new IllegalArgumentException(file + ": larger than " + (MAX_INPUT >> 20) + " MiB");
-        return Files.readAllBytes(file);
+        try (InputStream in = Files.newInputStream(file)) {
+            byte[] data = in.readNBytes((int) MAX_INPUT + 1);
+            if (data.length > MAX_INPUT) throw new IllegalArgumentException(file + ": larger than " + (MAX_INPUT >> 20) + " MiB");
+            return data;
+        }
     }
 
     /** Reads a UTF-8 text file (bounded like {@link #read}). */
