@@ -101,6 +101,7 @@ final class MainWindow {
     private final Palette palette;
     private final Inspector inspector;
     private final DiagnosticsView diagnostics;
+    private final TimingDiagram timing;
     private final WelcomePage welcome;
     private final SplitPane workspace;
     private final Tab diagnosticsTab;
@@ -126,6 +127,7 @@ final class MainWindow {
         palette = new Palette(this);
         inspector = new Inspector(this);
         diagnostics = new DiagnosticsView(this);
+        timing = new TimingDiagram(this);
         welcome = new WelcomePage(this);
 
         editors.getStyleClass().add("editor-tabs");
@@ -136,6 +138,7 @@ final class MainWindow {
         editors.getSelectionModel().selectedItemProperty().addListener((o, a, b) -> editorTabChanged(a, b));
 
         diagnosticsTab = addTool("Diagnostics", diagnostics);
+        addTool("Timing Diagram", timing);
         tools.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
         SplitPane middle = new SplitPane(editors, tools);
@@ -208,6 +211,7 @@ final class MainWindow {
     PartLibrary library() { return library; }
     Colors colors() { return dark ? Colors.DARK : Colors.LIGHT; }
     Palette palette() { return palette; }
+    TimingDiagram timing() { return timing; }
     ToggleButton runButton() { return runButton; }
     boolean autoRoute() { return autoRouteItem.isSelected(); }
     boolean isDark() { return dark; }
@@ -869,6 +873,7 @@ final class MainWindow {
             diagnosticsTab.setText(n == 0 ? "Diagnostics" : "Diagnostics (" + n + ")");
         }
         if (t != null && !welcome.isVisible()) t.canvas.pulse(f);
+        if (timing.getScene() != null) timing.pulse(f);
     }
 
     private static String formatRate(double r) {
@@ -952,6 +957,7 @@ final class MainWindow {
                 item("Fit to Window", sc(KeyCode.DIGIT9), () -> onCanvasAny(CircuitCanvas::fit)),
                 new SeparatorMenuItem(),
                 item("Show Diagnostics", sc(KeyCode.DIGIT1), () -> showTool("Diagnostics")),
+                item("Show Timing Diagram", sc(KeyCode.DIGIT2), () -> showTool("Timing Diagram")),
                 new SeparatorMenuItem(), darkItem);
 
         Menu sim = new Menu("Simulate", null,
