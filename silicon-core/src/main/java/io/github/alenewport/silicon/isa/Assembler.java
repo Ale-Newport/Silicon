@@ -316,8 +316,8 @@ public final class Assembler {
             List<Long> vals = new ArrayList<>();
             for (Data d : s.data) {
                 if (d.text != null) {
-                    for (char c : d.text.toCharArray()) vals.add(checkData(c, s.itemBits, s.line, d.col));
-                } else vals.add(checkData(eval(d.expr), s.itemBits, s.line, d.col));
+                    for (char c : d.text.toCharArray()) vals.add(checkData(c, s.itemBits, d.col));
+                } else vals.add(checkData(eval(d.expr), s.itemBits, d.col));
             }
             long[] out = new long[vals.size() * s.itemCells];
             for (int i = 0; i < vals.size(); i++) {
@@ -331,7 +331,7 @@ public final class Assembler {
         }
     }
 
-    private long checkData(long v, int bits, int line, int col) throws EvalError {
+    private long checkData(long v, int bits, int col) throws EvalError {
         if (!fits(v, bits, true, true)) throw new EvalError(col, "value " + v + " does not fit in " + bits + " bits");
         return v & IsaSpec.mask(bits);
     }
@@ -381,7 +381,7 @@ public final class Assembler {
     private long eval(X x) throws EvalError {
         return switch (x) {
             case Num n -> n.v;
-            case Here h -> here;
+            case Here _ -> here;
             case Sym s -> symbol(s.name, s.col);
             case Un u -> {
                 long a = eval(u.a);
