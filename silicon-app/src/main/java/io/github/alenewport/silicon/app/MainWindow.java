@@ -505,16 +505,22 @@ final class MainWindow {
 
     // ---- autosave and recovery -------------------------------------------------------------
 
-    /** Writes the autosave copy if there are unsaved changes since the last one. */
+    /** Writes the autosave copy (with unsaved code tabs outside the project) if anything changed since the last one. */
     void autosaveNow() {
         syncSources();
-        if (!doc.isDirty() || doc.json().equals(lastAutosaved)) return;
-        String json = doc.json();
+        List<Project.Source> code = new ArrayList<>();
+        for (CodeTab c : codeTabs()) if (!c.inProject() && c.isDirty()) code.add(new Project.Source(c.name(), c.languageId(), c.text()));
+        String json = doc.json(), key = json + code;
+        if (!doc.isDirty() && code.isEmpty()) { // everything was saved since: an old autosave would offer stale work
+            if (lastAutosaved != null) clearRecoveryFile();
+            return;
+        }
+        if (key.equals(lastAutosaved)) return;
         Path original = doc.file();
-        lastAutosaved = json;
+        lastAutosaved = key;
         io.execute(() -> {
             try {
-                recovery.write(json, original);
+                recovery.write(json, original, code);
             } catch (IOException e) {
                 Platform.runLater(() -> status("Autosave failed: " + e.getMessage()));
             }
@@ -558,9 +564,16 @@ final class MainWindow {
         ButtonType restore = new ButtonType("Recover", ButtonBar.ButtonData.YES);
         ButtonType discard = new ButtonType("Discard", ButtonBar.ButtonData.NO);
         ButtonType later = new ButtonType("Decide Later", ButtonBar.ButtonData.CANCEL_CLOSE);
+        List<Project.Source> code;
+        try {
+            code = c.code();
+        } catch (IOException | IllegalArgumentException e) {
+            code = List.of();
+        }
         String when = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").format(c.saved().toInstant().atZone(ZoneId.systemDefault()));
         Alert a = new Alert(Alert.AlertType.CONFIRMATION, "Silicon did not shut down cleanly. Unsaved work on "
-                + (c.original() == null ? "an untitled project" : c.original().getFileName().toString()) + " was autosaved at " + when + "."
+                + (c.original() == null ? "an untitled project" : c.original().getFileName().toString()) + " was autosaved at " + when
+                + (code.isEmpty() ? "" : ", with " + code.size() + " unsaved code file" + (code.size() == 1 ? "" : "s")) + "."
                 + (stale ? " The file was saved again after that; the recovered copy opens untitled so it cannot overwrite the newer save." : ""),
                 restore, discard, later);
         a.initOwner(stage);
@@ -573,6 +586,10 @@ final class MainWindow {
                 d.markRecovered();
                 setDocument(d);
                 showWelcome(false);
+                for (Project.Source s : code) {
+                    CodeTab t = openUntitledCode(s.name(), s.text());
+                    if (t != null) t.markRecovered();
+                }
                 c.discard();
                 autosaveNow();
                 status("Recovered unsaved work. Save it to keep it.");
