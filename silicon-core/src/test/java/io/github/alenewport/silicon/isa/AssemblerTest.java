@@ -3,6 +3,7 @@ package io.github.alenewport.silicon.isa;
 import static io.github.alenewport.silicon.isa.TestIsas.assertDiag;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -104,6 +105,14 @@ class AssemblerTest {
         StringBuilder chain = new StringBuilder(".equ a0, 1\n");
         for (int i = 1; i < 2_000; i++) chain.append(".equ a").append(i).append(", a").append(i - 1).append(" + 1\n");
         assertTrue(errors(BYTE, chain + "LD r0, #a1999").stream().anyMatch(d -> d.message().contains("nested too deeply through .equ")));
+    }
+
+    @Test
+    void doublingEquChainsAreErrorsNotHangs() {
+        StringBuilder chain = new StringBuilder(".equ c0, 1\n");
+        for (int i = 1; i < 40; i++) chain.append(".equ c").append(i).append(", c").append(i - 1).append(" + c").append(i - 1).append("\n");
+        List<Diagnostic> d = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> errors(BYTE, chain + ".byte c39 & 0"));
+        assertTrue(d.stream().anyMatch(x -> x.message().contains("too many steps")), d.toString());
     }
 
     @Test

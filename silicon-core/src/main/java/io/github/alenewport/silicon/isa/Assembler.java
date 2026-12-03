@@ -25,6 +25,8 @@ public final class Assembler {
     }
 
     private static final int MAX_ERRORS = 100, MAX_DEPTH = 200, MAX_EVAL_DEPTH = 5 * MAX_DEPTH;
+    /** Bounds the work of one evaluation: .equ bodies are re-evaluated at each use, so a chain can double per line. */
+    private static final int MAX_EVAL_STEPS = 1 << 20;
 
     /** Assembler expression tree. */
     private sealed interface X permits Num, Sym, Here, Un, Bin { }
@@ -75,7 +77,7 @@ public final class Assembler {
     private final Map<String, Integer> definedAt = new HashMap<>();
     private final Set<String> evaluating = new HashSet<>();
     private final List<Stmt> stmts = new ArrayList<>();
-    private int errors, evalDepth;
+    private int errors, evalDepth, evalSteps;
     private long here, placed;
 
     private Assembler(IsaSpec spec) { this.spec = spec; }
@@ -399,9 +401,14 @@ public final class Assembler {
         return out;
     }
 
-    /** Evaluates {@code x}. Every .equ it refers to adds that constant's own depth, so the total is bounded here. */
+    /**
+     * Evaluates {@code x}. Every .equ it refers to adds that constant's own depth, so the total is bounded
+     * here, and so is the number of steps of one top-level evaluation.
+     */
     private long eval(X x) throws EvalError {
         if (evalDepth == MAX_EVAL_DEPTH) throw new EvalError(1, "expression nested too deeply through .equ constants");
+        if (evalDepth == 0) evalSteps = 0;
+        if (++evalSteps > MAX_EVAL_STEPS) throw new EvalError(1, "expression takes too many steps to evaluate through .equ constants");
         evalDepth++;
         try {
             return evaluate(x);
