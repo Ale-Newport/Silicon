@@ -99,6 +99,7 @@ final class Demo {
 
     /** Builds a half adder from scratch: place parts, wire them, run, toggle inputs. */
     private void gates() throws Exception {
+        hold(1.2);
         fx(() -> {
             win.newProject();
             return null;
