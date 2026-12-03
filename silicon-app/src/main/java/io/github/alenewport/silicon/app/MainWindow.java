@@ -622,6 +622,7 @@ final class MainWindow {
             a.undo();
             return;
         }
+        if (!pages.showingMain()) return;
         if (doc.undo()) {
             modelReverted();
             status("Undo");
@@ -637,6 +638,7 @@ final class MainWindow {
             a.redo();
             return;
         }
+        if (!pages.showingMain()) return;
         if (doc.redo()) {
             modelReverted();
             status("Redo");
@@ -695,6 +697,7 @@ final class MainWindow {
             a.paste();
             return;
         }
+        if (!pages.showingMain()) return;
         EditorTab t = activeTab();
         if (t == null) return;
         String json = Clipboard.getSystemClipboard().hasString() ? Clipboard.getSystemClipboard().getString() : clipboardFallback;
