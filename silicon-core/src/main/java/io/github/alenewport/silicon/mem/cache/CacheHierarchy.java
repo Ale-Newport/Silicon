@@ -86,6 +86,11 @@ public final class CacheHierarchy {
         return Collections.unmodifiableList(all);
     }
 
+    public Cache l1i() { return l1i; }
+    public Cache l1d() { return l1d; }
+    /** Levels below L1, top-down. */
+    public List<Cache> lower() { return lower; }
+
     public long accesses() { return accesses; }
     public long totalLatency() { return totalLatency; }
     public double averageLatency() { return accesses == 0 ? 0 : (double) totalLatency / accesses; }
