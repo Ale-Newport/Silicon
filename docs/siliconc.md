@@ -315,6 +315,8 @@ Compile the needed files together with your program (`Source.resource("lib/strin
   `int fmt_utoa(uint v, uint base, char* buf)`, `int fmt_itoa(int v, char* buf)` and
   `int fmt_printf(fmt_putc out, const char* fmt, ...)` with `%d %i %u %x %X %o %b %c %s %p %%`,
   flags `-` and `0` and a width; returns the number of characters written.
+  `int fmt_vprintf(fmt_putc out, const char* fmt, uint* ap)` takes the arguments as a word
+  pointer, so other variadic functions can forward their `va_start()`.
 * `csr.s` (assembly) with prototypes in `csr.sc`: `csr_read_*`/`csr_write_*` for `mstatus mie mip
   mtvec mepc mcause mtval mscratch` (`misa` read only), `csr_set_*`/`csr_clear_*` for `mstatus mie
   mip`, `csr_read_cycle`, `csr_read_instret`, `cpu_wfi`, `cpu_fence`. Requires Zicsr.
