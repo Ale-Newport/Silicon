@@ -10,9 +10,9 @@ import picocli.CommandLine.Parameters;
 
 /** {@code silicon cc}: SiliconC to RV32IM assembly or to a linked bare-metal executable. */
 @Command(name = "cc", mixinStandardHelpOptions = true,
-        description = {"Compile SiliconC files (one program) into a bare-metal RV32IM ELF executable for 'silicon run',",
-                "or into assembly with -S. The runtime libraries lib/string.sc, lib/fmt.sc, lib/uart.sc and",
-                "lib/csr.sc (+ lib/csr.s) are included unless --nostdlib is given."})
+        description = {"Compile SiliconC files into a bare-metal RV32IM ELF executable (or assembly with -S).",
+                "All files form one program. The runtime libraries lib/string.sc, lib/fmt.sc, lib/uart.sc and "
+                        + "lib/csr.sc (+ lib/csr.s) are included unless --nostdlib is given."})
 final class CcCommand implements Callable<Integer> {
     @Parameters(arity = "1..*", paramLabel = "FILE", description = "SiliconC sources (.sc).")
     List<Path> sources;
