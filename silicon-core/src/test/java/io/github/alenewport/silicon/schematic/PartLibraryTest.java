@@ -71,4 +71,17 @@ class PartLibraryTest {
         assertEquals(1, e.diagnostics().size(), e.diagnostics().toString());
         assertThrows(IllegalArgumentException.class, () -> new Splitter(Integer.MAX_VALUE, Integer.MAX_VALUE, 4));
     }
+
+    @Test
+    void layingOutALargeMemoryDoesNotAllocateIt() {
+        var threads = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        for (String type : List.of("RAM", "ROM")) {
+            Part p = new Part("m", type, new Point(0, 0)).set("addrBits", 20);
+            PartType t = PartLibrary.standard().get(type);
+            long before = threads.getCurrentThreadAllocatedBytes();
+            t.pins(p);
+            t.size(p);
+            assertTrue(threads.getCurrentThreadAllocatedBytes() - before < 1 << 20, type + " pins and size allocate the memory");
+        }
+    }
 }

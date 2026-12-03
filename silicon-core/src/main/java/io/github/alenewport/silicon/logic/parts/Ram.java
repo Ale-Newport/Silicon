@@ -15,15 +15,14 @@ import java.util.Arrays;
 public final class Ram extends Part {
     public static final int MAX_ADDRESS_BITS = 20;
 
-    private final int dataBits;
-    private final Value[] mem;
+    private final int dataBits, size;
+    private Value[] mem;   // allocated on first use, so building a RAM just to lay out its pins is cheap
     private Value lastClk = Value.Z;
 
     public Ram(int addressBits, int dataBits) {
         super(new int[]{checkAddressBits(addressBits), dataBits, 1, 1}, new int[]{dataBits});
         this.dataBits = dataBits;
-        this.mem = new Value[1 << addressBits];
-        clear();
+        this.size = 1 << addressBits;
     }
 
     static int checkAddressBits(int bits) {
@@ -34,15 +33,24 @@ public final class Ram extends Part {
     @Override
     public boolean isSequential() { return true; }
 
-    public int size() { return mem.length; }
+    public int size() { return size; }
 
-    public void clear() { Arrays.fill(mem, Value.of(dataBits, 0)); }
+    public void clear() { mem = null; }
 
-    public Value read(int address) { return mem[address]; }
+    private Value[] mem() {
+        if (mem == null) {
+            mem = new Value[size];
+            Arrays.fill(mem, Value.of(dataBits, 0));
+        }
+        return mem;
+    }
+
+    public Value read(int address) { return mem()[address]; }
 
     /** Stores {@code words} starting at {@code start} (each truncated to the data width). */
     public void load(int start, long... words) {
-        if (start < 0 || start + words.length > mem.length) throw new IllegalArgumentException("load past end of " + mem.length + "-word RAM");
+        if (start < 0 || start + words.length > size) throw new IllegalArgumentException("load past end of " + size + "-word RAM");
+        Value[] mem = mem();
         for (int i = 0; i < words.length; i++) mem[start + i] = Value.of(dataBits, words[i]);
     }
 
@@ -55,6 +63,7 @@ public final class Ram extends Part {
         Value we = edge > 0 ? in[2].zToX() : in[2].zToX().and(Value.X);
         if (we.isZero()) return;
         Value addr = in[0], data = in[1].zToX();
+        Value[] mem = mem();
         if (addr.isFullyKnown() && we.isOne()) {
             mem[(int) addr.val()] = data;
             return;
@@ -64,21 +73,21 @@ public final class Ram extends Part {
 
     @Override
     public void compute(Value[] in, Value[] out) {
-        out[0] = in[0].isFullyKnown() ? mem[(int) in[0].val()] : Value.allX(dataBits);
+        out[0] = in[0].isFullyKnown() ? mem()[(int) in[0].val()] : Value.allX(dataBits);
     }
 
     @Override
     public void resetState() { lastClk = Value.Z; }
 
     @Override
-    protected Object saveState() { return new Object[]{lastClk, mem.clone()}; }
+    protected Object saveState() { return new Object[]{lastClk, mem().clone()}; }
 
     @Override
     protected void restoreState(Object s) {
         Object[] a = (Object[]) s;
         lastClk = (Value) a[0];
         Value[] saved = (Value[]) a[1];
-        System.arraycopy(saved, 0, mem, 0, mem.length);
+        System.arraycopy(saved, 0, mem(), 0, size);
     }
 
     @Override

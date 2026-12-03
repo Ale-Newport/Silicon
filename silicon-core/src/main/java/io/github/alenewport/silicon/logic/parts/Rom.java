@@ -15,15 +15,15 @@ public final class Rom extends Part {
         if (contents.length > 1 << addressBits)
             throw new IllegalArgumentException(contents.length + " words do not fit a " + addressBits + "-bit address space");
         this.dataBits = dataBits;
-        this.words = new long[1 << addressBits];
+        this.words = new long[contents.length];   // only the given words: the rest read 0
         for (int i = 0; i < contents.length; i++) words[i] = contents[i] & Value.mask(dataBits);
     }
 
-    public long read(int address) { return words[address]; }
+    public long read(int address) { return address < words.length ? words[address] : 0; }
 
     @Override
     public void compute(Value[] in, Value[] out) {
-        out[0] = in[0].isFullyKnown() ? Value.of(dataBits, words[(int) in[0].val()]) : Value.allX(dataBits);
+        out[0] = in[0].isFullyKnown() ? Value.of(dataBits, read((int) in[0].val())) : Value.allX(dataBits);
     }
 
     @Override
