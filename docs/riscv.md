@@ -5,8 +5,9 @@ Packages: `io.github.alenewport.silicon.cpu.riscv` (hart, MMU, machine) and
 
 This is a functional, instruction-level model of one RISC-V hart written from the RISC-V
 Unprivileged and Privileged ISA specifications. It is meant for teaching, bare-metal programs and
-a small guest OS. It does not boot Linux and makes no claim of Linux compatibility: there is no
-SBI firmware, no device tree, no PLIC, no C/F/D extensions and no PMP.
+a small guest OS ([SiliconOS](os.md), which brings its own SBI-like firmware). It does not boot
+Linux and makes no claim of Linux compatibility: there is no device tree, no C/F/D extensions and
+no PMP. `RiscvComputer` adds a PLIC and the other platform devices (see [devices](devices.md)).
 
 ## ISA
 
@@ -67,7 +68,7 @@ M, S and U modes. Reset state: M-mode, `mstatus` all zero except `UXL`/`SXL` = 2
 |---|---|
 | Machine timer (MTIP) | `setMachineTimerInterrupt(boolean)` — driven by the CLINT |
 | Machine software (MSIP) | `setMachineSoftwareInterrupt(boolean)` — driven by the CLINT |
-| External (MEIP, SEIP) | `setExternalInterrupt(boolean machine, boolean supervisor)` — for a future PLIC |
+| External (MEIP, SEIP) | `setExternalInterrupt(boolean machine, boolean supervisor)` — driven by the PLIC in `RiscvComputer` |
 | SSIP, STIP | written by M-mode software through `mip` (STIP is not driven by hardware) |
 
 `mip.SEIP` reads as the OR of the software-written bit and the external line; only the software bit
@@ -143,7 +144,7 @@ misses and page walks add nothing. This is a simple documented model, not a timi
   is instant; bytes go to an optional `setTransmitListener` callback and a bounded buffer
   (`takeOutput()`, default 1 MiB, overflow counted in `droppedOutput()`). The host feeds the
   16-byte rx FIFO with `receive(b)` (returns false when full). `interruptPending()` exposes the
-  interrupt level for a future PLIC; it is not wired to the hart.
+  interrupt level; `RiscvComputer` routes it to PLIC source 1, `RiscvMachine` leaves it unwired.
 * **syscon**: 32-bit register at offset 0 using the SiFive test-finisher encoding: `0x5555`
   powers off with exit code 0, `0x3333 | code << 16` powers off with `code`; other values are
   ignored. Power-off halts the hart (`isHalted()`).
