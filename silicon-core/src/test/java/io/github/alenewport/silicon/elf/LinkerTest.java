@@ -89,6 +89,14 @@ class LinkerTest {
     }
 
     @Test
+    void tooManySectionsForElfAreRejected() {
+        StringBuilder src = new StringBuilder();
+        for (int i = 0; i < ElfFile.SHN_LORESERVE - 4; i++) src.append(".section .d").append(i).append(", \"a\"\n.byte 1\n");
+        ObjectFile o = Assembler.assemble("many.s", src.toString(), 32);
+        assertTrue(assertThrows(ElfException.class, () -> ElfWriter.relocatable(o)).getMessage().contains("too many sections"));
+    }
+
+    @Test
     void relocatableElfRoundTrips() {
         ObjectFile o = Assembler.assemble("r.s", text("/asm/golden/rv32-relocs.s"), 32);
         ObjectFile back = ElfObjects.toObject(ElfFile.parse(ElfWriter.relocatable(o)), "r.o");

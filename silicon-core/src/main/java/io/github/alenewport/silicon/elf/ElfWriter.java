@@ -192,6 +192,9 @@ public final class ElfWriter {
 
     private byte[] finish(int type, int flags, long entry, long[][] phdrs) {
         int shstrndx = section(".shstrtab", ElfFile.SHT_STRTAB, 0, 0, 0, 0, 0, 0, 1, 0);
+        // Section indices are 16-bit and 0xFF00 up are reserved; extended numbering is not supported.
+        if (shdrs.size() >= ElfFile.SHN_LORESERVE)
+            throw new ElfException("too many sections for ELF: " + shdrs.size() + " (limit " + (ElfFile.SHN_LORESERVE - 1) + ")");
         long shstrOff = out.size();
         out.writeBytes(shstr.toByteArray());
         shdrs.get(shstrndx)[4] = shstrOff;
