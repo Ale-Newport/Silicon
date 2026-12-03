@@ -39,6 +39,16 @@ class RecoveryTest {
     }
 
     @Test
+    void autosaveOlderThanTheProcessWithItsPidIsAnOrphan(@TempDir Path dir) throws Exception {
+        Recovery mine = new Recovery(dir);
+        mine.write(Document.blank().json(), null);
+        java.time.Instant started = ProcessHandle.current().info().startInstant().orElseThrow();
+        Files.setLastModifiedTime(mine.file(), FileTime.from(started.minusSeconds(3600)));
+        assertTrue(Recovery.isOrphan(ProcessHandle.current().pid(), Files.getLastModifiedTime(mine.file())));
+        assertEquals(mine.file(), mine.orphans().getFirst().file(), "a reused pid (here our own) does not hide older work");
+    }
+
+    @Test
     void originalSavedAfterTheAutosaveIsDetected(@TempDir Path dir) throws Exception {
         Path work = dir.resolve("work.silicon");
         Files.writeString(work, Document.blank().json());
