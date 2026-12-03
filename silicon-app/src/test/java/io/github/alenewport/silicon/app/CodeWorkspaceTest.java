@@ -2,6 +2,7 @@ package io.github.alenewport.silicon.app;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import io.github.alenewport.silicon.schematic.Project;
 import io.github.alenewport.silicon.schematic.ProjectIO;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -279,5 +280,15 @@ class CodeWorkspaceTest {
         assertTrue(fx(r, () -> c.area.getStyleSpans(0, 3).getStyleSpan(0).getStyle().isEmpty()), "plain text above the limit");
         r.interact(() -> c.area.deleteText(7, c.area.getLength()));
         waitFor("highlighting once it is small again", () -> fx(r, () -> c.area.getStyleSpans(0, 3).getStyleSpan(0).getStyle().contains("keyword")));
+    }
+
+    @Test
+    void unsavedCodeTabsAreAutosaved(FxRobot r) throws Exception {
+        CodeTab c = fx(r, () -> win.openUntitledCode("sum.sc", "int main() { return 0; }\n"));
+        r.interact(() -> c.area.appendText("// mine\n"));
+        r.interact(win::autosaveNow);
+        win.flushAutosave();
+        List<Project.Source> code = new Recovery.Candidate(win.recovery().file(), null, null).code();
+        assertEquals(List.of(new Project.Source("sum.sc", "siliconc", "int main() { return 0; }\n// mine\n")), code);
     }
 }

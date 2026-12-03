@@ -147,6 +147,12 @@ final class CodeTab {
         updateTitle();
     }
 
+    /** Marks text restored after a crash as unsaved, so closing it asks first. */
+    void markRecovered() {
+        savedText = null;
+        updateTitle();
+    }
+
     Toolchain.SourceFile source() {
         String target = lang == SourceLang.ISA_ASM ? isa : lang == SourceLang.VERILOG ? topBox.getValue() : null;
         return new Toolchain.SourceFile(name, lang, area.getText(), target);
