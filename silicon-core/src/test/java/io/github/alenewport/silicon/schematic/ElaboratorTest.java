@@ -181,4 +181,17 @@ class ElaboratorTest {
         sim.settle();
         assertEquals(Value.ONE, ((Probe) e.component("led")).value());
     }
+
+    @Test
+    void subcircuitWithTwoPortsOfTheSameNameIsReported() {
+        Project p = new Project("dup");
+        Schematic top = p.addCircuit(new Schematic("top"));
+        Schematic child = p.addCircuit(new Schematic("child"));
+        child.add(new Part("i1", PartLibrary.PIN_IN, new Point(0, 0)).set("label", "a"));
+        child.add(new Part("i2", PartLibrary.PIN_IN, new Point(0, 4)).set("label", "a"));
+        top.add(new Part("u1", PartLibrary.SUB, new Point(10, 0)).set("circuit", "child"));
+        Elaboration e = Elaborator.elaborate(p);
+        assertTrue(e.diagnostics().stream().anyMatch(d -> d.partId().equals("u1") && d.message().contains("two ports are named 'a'")),
+                e.diagnostics().toString());
+    }
 }
