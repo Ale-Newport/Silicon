@@ -104,7 +104,7 @@ A `Cache` of page numbers: entries and associativity are powers of two, line siz
 a configurable policy and seed. `access(vaddr)` returns 0 on a hit and a fixed `missPenalty` on a
 miss. It models hit and miss behaviour only. Page walks, ASIDs, permissions and multiple page sizes
 are not modelled. The TLB is not connected to the pipelines because the trace contains only one
-address space with no translation information. It is meant for the performance lab.
+address space with no translation information. The performance lab (§10) uses it.
 
 ## 4. `CachedDevice`
 
@@ -369,7 +369,46 @@ with dotted names such as `stall.LOAD_USE` and `cache.L1D.hitRate`. Doubles are 
 Give each model its own predictor, BTB and hierarchy: they are trained and counted as the model
 consumes the trace.
 
-## 10. Verification status
+## 10. Performance lab (`perf.lab`)
+
+`PerfLab.run(program, LabConfig)` builds a fresh `RiscvMachine` from a `Supplier` (so every run
+starts from the same state), attaches one timing model as an `ExecutionListener`, runs the program
+functionally (up to `maxSteps`) and returns a `Result`:
+
+- **Guest results** (deterministic: same program and configuration, same numbers): the model's
+  `PerfReport` (IPC/CPI, instruction mix, stalls by cause, branch statistics, per-level cache
+  hits/misses, memory accesses and average latency, FU utilization, energy estimate), TLB hit/miss
+  statistics, TLB stall cycles, `totalCycles` and `guestSeconds = totalCycles / clockHz`.
+- **Host measurements** (`Host`, vary from run to run): wall time of the run, simulated
+  instructions per host second, JVM heap in use afterwards. They are never mixed into guest numbers.
+
+`LabConfig` groups what can be varied: `Core` (in-order, superscalar or out-of-order model;
+forwarding for the in-order model; multiply/divide latency; issue width), `Branch` (predictor kind
+and size, BTB entries), `Memory` (L1I/L1D/L2 `CacheConfig`s or none, main-memory latency, TLB
+entries/ways/miss penalty) and the guest clock. `LabConfig.DEFAULT` documents the defaults.
+
+The TLB is one unified 4 KiB-page TLB looked up with the virtual pc of every instruction and the
+virtual address of every data access; each miss adds its fixed penalty to `totalCycles`, assuming a
+blocking walk that nothing overlaps. Pipeline cycles themselves come from the trace-driven models
+above (wrong paths are bubbles, caches are tag-only).
+
+`PerfLab.sweep(program, base, axes)` runs the cartesian product of `Axis` values (the first axis
+varies slowest). Each axis has a name, values and a function applying a value to a config, so any
+field can be swept (L1 size × associativity, predictor kinds, forwarding on/off, models...). The
+`SweepResult` holds a guest `Table` (axis columns, then model, stop reason, instructions, cycles,
+IPC, CPI, guest seconds, stall cycles, branch accuracy and mispredictions, L1I/L1D/L2 hit rates,
+memory accesses and average latency, TLB hit rate and stall cycles, energy) and a separate host
+`Table` (axis columns, wall milliseconds, host MIPS, heap MiB), each exportable with `toCsv()` and
+`toJson()`; missing values are empty cells or JSON null.
+
+Tests (`PerfLabTest`) use hand-encoded loops with known answers: strided walks give exactly one L1D
+miss per line touched; a counted loop gives exactly n-1 mispredictions for static not-taken and 2
+for BTFN, one-bit and two-bit; a 4 KiB array walked twice fits an 8 KiB L1D and thrashes a 1 KiB
+one; turning forwarding off slows the in-order model only; TLB misses equal the pages touched;
+sweeps repeated give identical guest tables. Only single-hart `RiscvMachine` programs are supported
+(not `RiscvMulticore`).
+
+## 11. Verification status
 
 **Verified by tests:**
 - textbook cache sequences per policy and stat conservation;
