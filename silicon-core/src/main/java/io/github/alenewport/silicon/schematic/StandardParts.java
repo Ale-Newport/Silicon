@@ -51,7 +51,7 @@ final class StandardParts {
             } catch (NumberFormatException e) {
                 throw new IllegalArgumentException("fields: '" + parts[i].trim() + "' is not a width");
             }
-            if (f[i] < 1) throw new IllegalArgumentException("fields: widths must be positive");
+            if (f[i] < 1 || f[i] > 64) throw new IllegalArgumentException("fields: widths must be 1..64");
             sum += f[i];
         }
         if (sum > 64) throw new IllegalArgumentException("fields: total width " + sum + " exceeds 64");

@@ -6,6 +6,7 @@ import io.github.alenewport.silicon.logic.Component;
 import io.github.alenewport.silicon.logic.Simulator;
 import io.github.alenewport.silicon.logic.Value;
 import io.github.alenewport.silicon.logic.parts.Probe;
+import io.github.alenewport.silicon.logic.parts.Splitter;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -59,5 +60,15 @@ class PartLibraryTest {
         s.add(new Part("m", "MUX", new Point(20, 0)).set("select", 99));
         Elaboration e = Elaborator.elaborate(pr);
         assertEquals(3, e.diagnostics().size(), e.diagnostics().toString());
+    }
+
+    @Test
+    void fieldWidthsThatOverflowAnIntAreRejected() {
+        Project pr = new Project("overflow");
+        Schematic s = pr.addCircuit(new Schematic("main"));
+        s.add(new Part("sp", "SPLITTER", new Point(0, 0)).set("fields", "2147483647,2147483647,4"));
+        Elaboration e = Elaborator.elaborate(pr);
+        assertEquals(1, e.diagnostics().size(), e.diagnostics().toString());
+        assertThrows(IllegalArgumentException.class, () -> new Splitter(Integer.MAX_VALUE, Integer.MAX_VALUE, 4));
     }
 }
