@@ -33,9 +33,10 @@ public final class Gpu implements Device {
     public static final int OP_NOP = 0x00, OP_FENCE = 0x01, OP_SET_TARGET = 0x02, OP_SET_DEPTH = 0x03, OP_CLEAR = 0x04,
             OP_CLEAR_DEPTH = 0x05, OP_PIXEL = 0x06, OP_LINE = 0x07, OP_RECT = 0x08, OP_FILL_RECT = 0x09,
             OP_SET_TEXTURE = 0x0A, OP_BLIT = 0x0B, OP_PRESENT = 0x0C, OP_TRIANGLE = 0x0D, OP_SET_STATE = 0x0E,
-            OP_SET_MATRIX = 0x0F, OP_SET_VIEWPORT = 0x10, OP_DRAW = 0x11;
+            OP_SET_MATRIX = 0x0F, OP_SET_VIEWPORT = 0x10, OP_DRAW = 0x11, OP_SET_SHADER = 0x12, OP_SET_CONST = 0x13,
+            OP_DISPATCH = 0x14;
     /** Argument count of each opcode, indexed by opcode. */
-    private static final int[] ARGC = {0, 1, 3, 1, 1, 1, 3, 5, 5, 5, 3, 7, 1, 9, 1, 17, 4, 2};
+    private static final int[] ARGC = {0, 1, 3, 1, 1, 1, 3, 5, 5, 5, 3, 7, 1, 9, 1, 17, 4, 2, 2, 2, 4};
 
     public static final int MAX_DIM = 4096;
     /** Line and 2D triangle coordinates must lie in [-COORD_LIMIT, COORD_LIMIT]. */
@@ -46,7 +47,9 @@ public final class Gpu implements Device {
     /** Words per vertex in a DRAW vertex buffer: x, y, z (16.16), colour (ARGB), u, v (16.16). */
     public static final int VERTEX_WORDS = 6;
     /** Cost model, in GPU cycles. */
-    public static final int VERTEX_COST = 20, TRIANGLE_COST = 16;
+    public static final int VERTEX_COST = 20, TRIANGLE_COST = 16, DISPATCH_COST = 16;
+    /** Largest compute grid (gridX * gridY). */
+    public static final int MAX_INVOCATIONS = 1 << 20;
     /** Triangles with any vertex outside |x|,|y| &lt;= GUARD_BAND (NDC, 16.16) are dropped rather than clipped. */
     public static final int GUARD_BAND = 16 << 16;
     private static final int ONE = 1 << 16;
@@ -69,7 +72,7 @@ public final class Gpu implements Device {
 
     private int irqEnable, irqStatus, ringBase, ringSize, head, tail, fence, error, errorAt;
     private long credit;
-    private long cycles, commands, pixels, triangles, invocations, instructions, faults;
+    private long cycles, commands, pixels, triangles, invocations;
     private long work; // cost of the command being executed
     private final int[] args = new int[32];
 
@@ -77,21 +80,36 @@ public final class Gpu implements Device {
     private int state, vpX, vpY, vpW, vpH;
     private final int[][] matrices = {identity(), identity()};
     private final Raster.Fragments frags = new Raster.Fragments();
+    private boolean[] killed = new boolean[0];
+    private Shader fragmentShader;
+    private final int[] consts = new int[Shader.CONSTANTS];
+    private final ComputeUnits cu;
 
     /**
-     * @param vramBytes   VRAM size, a multiple of 4 up to 256 MiB
-     * @param framebuffer display for PRESENT, or null
+     * @param vramBytes    VRAM size, a multiple of 4 from 4 KiB to 256 MiB
+     * @param computeUnits number of modelled compute units (1..64)
+     * @param lanes        lanes per compute unit, the wave width (1..64)
+     * @param framebuffer  display for PRESENT, or null
      */
-    public Gpu(String name, int vramBytes, Framebuffer framebuffer, IrqLine irq) {
+    public Gpu(String name, int vramBytes, int computeUnits, int lanes, Framebuffer framebuffer, IrqLine irq) {
         if (vramBytes < 4096 || vramBytes > 256 << 20 || vramBytes % 4 != 0) throw new IllegalArgumentException("VRAM must be 4 KiB..256 MiB, word multiple");
+        if (computeUnits < 1 || computeUnits > 64 || lanes < 1 || lanes > 64) throw new IllegalArgumentException("compute units and lanes must be 1..64");
         this.name = name;
         this.vram = new int[vramBytes / 4];
         this.framebuffer = framebuffer;
         this.irq = irq;
+        this.cu = new ComputeUnits(computeUnits, lanes);
     }
 
-    /** 4 MiB of VRAM. */
-    public Gpu(String name, Framebuffer framebuffer, IrqLine irq) { this(name, 4 << 20, framebuffer, irq); }
+    /** 4 MiB of VRAM, 4 compute units of 16 lanes. */
+    public Gpu(String name, Framebuffer framebuffer, IrqLine irq) { this(name, 4 << 20, 4, 16, framebuffer, irq); }
+
+    /**
+     * Selects host execution of shader work: sequential, or spread over the compute units with
+     * Java worker threads. Results, counters and modelled cycles are identical either way.
+     */
+    public void setParallel(boolean parallel) { cu.parallel = parallel; }
+    public boolean isParallel() { return cu.parallel; }
 
     @Override public String name() { return name; }
     @Override public long size() { return VRAM + 4L * vram.length; }
@@ -102,7 +120,7 @@ public final class Gpu implements Device {
     public boolean isBusy() { return head != tail || credit < 0; }
     public int errorCode() { return error; }
 
-    public Stats stats() { return new Stats(cycles, commands, pixels, triangles, invocations, instructions, faults); }
+    public Stats stats() { return new Stats(cycles, commands, pixels, triangles, invocations, cu.instructions, cu.faults); }
 
     // ---- MMIO ----
 
@@ -128,8 +146,10 @@ public final class Gpu implements Device {
             case PIXELS -> pixels;
             case TRIANGLES -> triangles;
             case INVOCATIONS -> invocations;
-            case INSTRUCTIONS -> instructions;
-            case FAULTS -> faults;
+            case INSTRUCTIONS -> cu.instructions;
+            case FAULTS -> cu.faults;
+            case COMPUTE_UNITS -> cu.units;
+            case LANES -> cu.lanes;
             default -> 0;
         };
         return v & 0xFFFFFFFFL;
@@ -164,7 +184,9 @@ public final class Gpu implements Device {
     public void reset() {
         Arrays.fill(vram, 0);
         irqEnable = irqStatus = ringBase = ringSize = head = tail = fence = error = errorAt = 0;
-        credit = cycles = commands = pixels = triangles = invocations = instructions = faults = 0;
+        credit = cycles = commands = pixels = triangles = invocations = cu.instructions = cu.faults = 0;
+        fragmentShader = null;
+        Arrays.fill(consts, 0);
         targetBase = targetW = targetH = depthAddr = texAddr = texW = texH = 0;
         state = vpX = vpY = vpW = vpH = 0;
         matrices[0] = identity();
@@ -276,6 +298,12 @@ public final class Gpu implements Device {
                 vpH = a[3];
             }
             case OP_DRAW -> draw(a[0], a[1]);
+            case OP_SET_SHADER -> fragmentShader = a[1] == 0 ? null : shader(a[0], a[1]);
+            case OP_SET_CONST -> {
+                if (a[0] < 0 || a[0] >= Shader.CONSTANTS) throw new GpuError(ERR_ARGUMENT, "constant index");
+                consts[a[0]] = a[1];
+            }
+            case OP_DISPATCH -> dispatch(shader(a[0], a[1]), a[2], a[3]);
             default -> throw new GpuError(ERR_COMMAND, "opcode " + op);
         }
     }
@@ -420,25 +448,82 @@ public final class Gpu implements Device {
         return new Raster.Vertex(sx, sy, (int) nz, vram[i + 3], vram[i + 4], vram[i + 5]);
     }
 
-    /** Scans a prepared triangle band by band and writes its fragments. */
+    /**
+     * Scans a prepared triangle band by band. Per band: early depth test against the depth buffer,
+     * fragment shader (if bound) on the compute units, then depth and colour writes in raster order.
+     */
     private void rasterize(Raster r, boolean depthTest) {
         if (r == null) return;
         triangles++;
         int tw = targetW, db = depthTest ? depthBase() : 0;
+        Shader.Env env = fragmentShader == null ? null : env(false);
         for (int y0 = r.minY; y0 <= r.maxY; y0 += BAND) {
-            r.scan(y0, Math.min(r.maxY, y0 + BAND - 1), frags);
             Raster.Fragments f = frags;
+            r.scan(y0, Math.min(r.maxY, y0 + BAND - 1), f);
             work += f.count;
+            if (depthTest) {
+                int n = 0;
+                for (int i = 0; i < f.count; i++)
+                    if (f.z[i] < vram[db + f.y[i] * tw + f.x[i]]) f.move(i, n++);
+                f.count = n;
+            }
+            if (killed.length < f.count) killed = new boolean[f.x.length];
+            if (env != null) {
+                Shader s = fragmentShader;
+                boolean[] k = killed;
+                work += cu.run(f.count, (i, lane) -> {
+                    int[] reg = lane.r;
+                    reg[0] = f.x[i];
+                    reg[1] = f.y[i];
+                    reg[2] = f.color[i];
+                    reg[3] = f.u[i];
+                    reg[4] = f.v[i];
+                    reg[5] = f.z[i];
+                    s.run(lane, env);
+                    f.color[i] = reg[2];
+                    k[i] = lane.killed;
+                }, vram);
+                invocations += f.count;
+            }
             for (int i = 0; i < f.count; i++) {
+                if (env != null && killed[i]) continue;
                 int p = f.y[i] * tw + f.x[i];
-                if (depthTest) {
-                    if (f.z[i] >= vram[db + p]) continue;
-                    vram[db + p] = f.z[i];
-                }
+                if (depthTest) vram[db + p] = f.z[i];
                 vram[targetBase + p] = f.color[i];
                 pixels++;
             }
         }
+    }
+
+    /** Validates and loads a shader of {@code words} words at VRAM byte address {@code addr}. */
+    private Shader shader(int addr, int words) {
+        long a = addr & 0xFFFFFFFFL;
+        if (words < 1 || words > Shader.MAX_WORDS) throw new GpuError(ERR_SHADER, "shader length");
+        if (a % 4 != 0 || a + 4L * words > 4L * vram.length) throw new GpuError(ERR_ADDRESS, "shader outside VRAM");
+        try {
+            return Shader.load(vram, (int) (a >>> 2), words);
+        } catch (IllegalArgumentException e) {
+            throw new GpuError(ERR_SHADER, e.getMessage());
+        }
+    }
+
+    /** Shader environment: VRAM, constants and the bound texture (validated by SET_TEXTURE). */
+    private Shader.Env env(boolean compute) {
+        return new Shader.Env(vram, consts, texAddr >>> 2, texW, texH, compute);
+    }
+
+    /** Runs a compute shader once per grid cell: r0 = x, r1 = y, r2 = y * gridX + x. */
+    private void dispatch(Shader s, int gx, int gy) {
+        if (gx < 0 || gy < 0 || (long) gx * gy > MAX_INVOCATIONS) throw new GpuError(ERR_ARGUMENT, "grid size");
+        Shader.Env env = env(true);
+        int n = gx * gy;
+        work += DISPATCH_COST + cu.run(n, (i, lane) -> {
+            lane.r[0] = i % gx;
+            lane.r[1] = i / gx;
+            lane.r[2] = i;
+            s.run(lane, env);
+        }, vram);
+        invocations += n;
     }
 
     /** Rows rasterized per scan; bounds fragment memory to BAND x MAX_DIM. */

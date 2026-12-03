@@ -24,6 +24,16 @@ final class Raster {
             u = new int[n];
             v = new int[n];
         }
+
+        /** Copies fragment {@code from} to slot {@code to} (compaction). */
+        void move(int from, int to) {
+            x[to] = x[from];
+            y[to] = y[from];
+            z[to] = z[from];
+            color[to] = color[from];
+            u[to] = u[from];
+            v[to] = v[from];
+        }
     }
 
     private final Vertex a, b, c;
