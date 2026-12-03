@@ -76,12 +76,19 @@ public final class Elaborator {
                 continue;
             }
             String bad = t.validate(p);
+            List<Pin> ps = null;
+            if (bad == null) {
+                try {
+                    ps = t.pins(p);
+                } catch (IllegalArgumentException e) {
+                    bad = e.getMessage();
+                }
+            }
             if (bad != null) {
                 diag(path, p, bad);
                 continue;
             }
             types.put(p, t);
-            List<Pin> ps = t.pins(p);
             for (int i = 0; i < ps.size(); i++) {
                 Point at = p.pinPosition(ps.get(i).offset());
                 pins.add(new PinRef(p, i, ps.get(i), at));
@@ -127,9 +134,14 @@ public final class Elaborator {
                 Net prev = nets.putIfAbsent(g, outer);
                 if (prev != null && prev != outer) diag(path, r.part, "ports " + prev.name() + " and " + outer.name() + " are shorted together");
             }
+        // A pin touching nothing else stays unconnected, so parts apply their documented defaults.
+        Map<Integer, Integer> members = new HashMap<>();
+        for (PinRef r : pins) members.merge(find(parent, ids.get(r.at)), 1, Integer::sum);
+        for (Wire w : s.wires()) members.merge(find(parent, ids.get(w.a())), 2, Integer::sum);
         Map<PinRef, Net> pinNets = new HashMap<>();
         for (PinRef r : pins) {
             int g = find(parent, ids.get(r.at));
+            if (members.get(g) == 1 && !nets.containsKey(g) && !isPort(r.part)) continue;
             if (widths.get(g) != r.pin.width()) {
                 diag(path, r.part, "pin " + r.pin.name() + " is " + r.pin.width() + " bits but its wire carries " + widths.get(g) + " bits");
                 continue;
