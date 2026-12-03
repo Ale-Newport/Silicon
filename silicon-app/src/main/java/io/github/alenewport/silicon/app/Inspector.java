@@ -2,6 +2,7 @@ package io.github.alenewport.silicon.app;
 
 import io.github.alenewport.silicon.schematic.Part;
 import io.github.alenewport.silicon.schematic.PartType;
+import io.github.alenewport.silicon.schematic.Project;
 import io.github.alenewport.silicon.schematic.Rotation;
 import io.github.alenewport.silicon.schematic.Schematic;
 import java.util.List;
@@ -29,6 +30,8 @@ final class Inspector extends VBox {
     private final Label title = new Label("Properties");
     private final GridPane grid = new GridPane();
     private Node firstField;
+    /** The project the controls edit; undo, redo and open replace it, leaving the controls stale. */
+    private Project builtFor;
 
     Inspector(MainWindow win) {
         this.win = win;
@@ -48,8 +51,11 @@ final class Inspector extends VBox {
         if (firstField != null) firstField.requestFocus();
     }
 
+    boolean isFor(Project p) { return builtFor == p; }
+
     /** Rebuilds the inspector for the selection of {@code tab}. */
     void show(EditorTab tab) {
+        builtFor = win.doc().project();
         grid.getChildren().clear();
         firstField = null;
         row = 0;

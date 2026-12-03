@@ -591,7 +591,8 @@ final class MainWindow {
         }
         updateTitle();
         palette.refresh();
-        if (inspector.getScene() == null || !isInside(stage.getScene().getFocusOwner(), inspector)) inspector.show(t);
+        if (!inspector.isFor(doc.project()) || inspector.getScene() == null || !isInside(stage.getScene().getFocusOwner(), inspector))
+            inspector.show(t);
     }
 
     private static boolean isInside(Node n, Node parent) {

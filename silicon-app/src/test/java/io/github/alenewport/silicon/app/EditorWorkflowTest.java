@@ -6,6 +6,7 @@ import io.github.alenewport.silicon.logic.Value;
 import io.github.alenewport.silicon.schematic.Part;
 import io.github.alenewport.silicon.schematic.Point;
 import io.github.alenewport.silicon.schematic.ProjectIO;
+import io.github.alenewport.silicon.schematic.Rotation;
 import io.github.alenewport.silicon.schematic.Schematic;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import javafx.geometry.Point2D;
 import javafx.scene.Node;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.TreeCell;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
@@ -168,6 +170,30 @@ class EditorWorkflowTest {
         assertTrue(fx(r, () -> canvas().sheet().parts().isEmpty()), "delete key");
         r.push(KeyCode.SHORTCUT, KeyCode.Z);
         assertEquals(1, (int) fx(r, () -> canvas().sheet().parts().size()));
+    }
+
+    @Test
+    void inspectorEditsAfterUndoReachTheCurrentProject(FxRobot r) {
+        r.interact(() -> win.newProject());
+        Part p = placeFromPalette(r, "not", "NOT gate", 0, 0);
+        r.interact(() -> canvas().select(p.id()));
+        r.interact(() -> setRotationInInspector(Rotation.R90));
+        assertEquals(Rotation.R90, fx(r, () -> canvas().sheet().part(p.id()).rotation()));
+        r.interact(() -> {
+            win.undo(); // replaces the project object while the inspector keeps focus
+            setRotationInInspector(Rotation.R180);
+        });
+        assertEquals(Rotation.R180, fx(r, () -> win.doc().project().circuits().get(win.doc().project().mainCircuit()).part(p.id()).rotation()),
+                "the edit after undo lands on the current project");
+    }
+
+    /** Focuses the inspector's Rotation box and picks a value. */
+    @SuppressWarnings("unchecked")
+    private void setRotationInInspector(Rotation value) {
+        ChoiceBox<Rotation> box = (ChoiceBox<Rotation>) win.stage().getScene().getRoot().lookupAll(".inspector .choice-box").stream()
+                .filter(n -> "Rotation".equals(n.getAccessibleText())).findFirst().orElseThrow();
+        box.requestFocus();
+        box.setValue(value);
     }
 
     @Test
