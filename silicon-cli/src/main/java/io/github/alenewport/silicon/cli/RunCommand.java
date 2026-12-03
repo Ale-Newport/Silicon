@@ -27,10 +27,11 @@ import picocli.CommandLine.Parameters;
 
 /** {@code silicon run}: runs an ELF executable, assembly or SiliconC program on the RISC-V machine. */
 @Command(name = "run", mixinStandardHelpOptions = true,
-        description = {"Run a RISC-V ELF executable, assembly (.s) or SiliconC (.sc) program on a RiscvMachine",
-                "with 16 MiB of RAM. The UART is connected to standard output and standard input (an EOT byte,",
-                "0x04, follows the end of input). The exit status is the guest's syscon exit code (low 8 bits),",
-                "124 when the cycle budget runs out, and 125 when the guest traps with no handler or waits forever."})
+        description = {"Run a RISC-V ELF file, assembly (.s) or SiliconC (.sc) program on the RISC-V machine.",
+                "The machine has 16 MiB of RAM. The UART is connected to standard output and standard input "
+                        + "(an EOT byte, 0x04, follows the end of input).",
+                "Exit status: the guest's syscon exit code (low 8 bits), 124 when the cycle budget runs out, "
+                        + "125 when the guest traps with no handler or waits forever, 1 for unusable input."})
 final class RunCommand implements Callable<Integer> {
     static final int TIMEOUT = 124, GUEST_FAILURE = 125, EOT = 4;
     private static final long SLICE = 10_000;
