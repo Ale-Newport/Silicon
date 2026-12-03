@@ -1,5 +1,6 @@
 package io.github.alenewport.silicon.dev;
 
+import io.github.alenewport.silicon.machine.Stateful;
 import io.github.alenewport.silicon.mem.Device;
 
 /**
@@ -10,7 +11,7 @@ import io.github.alenewport.silicon.mem.Device;
  *
  * <p>Host methods are thread-safe so a UI thread may call them.
  */
-public final class Keyboard implements Device {
+public final class Keyboard implements Device, Stateful {
     public static final int STATUS = 0x0, DATA = 0x4, CTRL = 0x8, COUNT = 0xC;
     public static final int STATUS_READY = 1, STATUS_OVERFLOW = 2;
     public static final int VALID = 0x8000_0000, RELEASED = 0x100;
@@ -71,6 +72,20 @@ public final class Keyboard implements Device {
     public synchronized void reset() {
         fifo.clear();
         ctrl = 0;
+        updateIrq();
+    }
+
+    private record KeyboardState(int[] fifo, int ctrl) implements Stateful.State {
+        @Override public long bytesExcluding(State a, State b) { return 48 + 4L * fifo.length; }
+    }
+
+    @Override public synchronized State saveState(State previous) { return new KeyboardState(fifo.save(), ctrl); }
+
+    @Override
+    public synchronized void restoreState(State state) {
+        KeyboardState s = Stateful.cast(state, KeyboardState.class);
+        fifo.restore(s.fifo);
+        ctrl = s.ctrl;
         updateIrq();
     }
 

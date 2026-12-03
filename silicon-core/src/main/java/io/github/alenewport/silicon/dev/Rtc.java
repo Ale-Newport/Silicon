@@ -1,5 +1,6 @@
 package io.github.alenewport.silicon.dev;
 
+import io.github.alenewport.silicon.machine.Stateful;
 import io.github.alenewport.silicon.mem.Device;
 
 /**
@@ -8,7 +9,7 @@ import io.github.alenewport.silicon.mem.Device;
  * from it and a host-provided epoch, so runs are reproducible. A non-zero PERIOD raises the
  * interrupt every PERIOD cycles (missed periods coalesce). See {@code docs/devices.md}.
  */
-public final class Rtc implements Device {
+public final class Rtc implements Device, Stateful {
     public static final int COUNT_LO = 0x00, COUNT_HI = 0x04, PERIOD = 0x08, STATUS = 0x0C, CTRL = 0x10, SECONDS = 0x14, FREQ = 0x18;
 
     private final String name;
@@ -79,6 +80,26 @@ public final class Rtc implements Device {
     public void reset() {
         count = untilTick = 0;
         latchedHi = period = status = ctrl = 0;
+        updateIrq();
+    }
+
+    private record RtcState(long count, long epoch, long untilTick, int latchedHi, int period, int status, int ctrl) implements Stateful.State {
+        @Override public long bytesExcluding(State a, State b) { return 56; }
+    }
+
+    /** Counter, timer and registers; the epoch is included because the guest reads SECONDS from it. */
+    @Override public State saveState(State previous) { return new RtcState(count, epoch, untilTick, latchedHi, period, status, ctrl); }
+
+    @Override
+    public void restoreState(State state) {
+        RtcState s = Stateful.cast(state, RtcState.class);
+        count = s.count;
+        epoch = s.epoch;
+        untilTick = s.untilTick;
+        latchedHi = s.latchedHi;
+        period = s.period;
+        status = s.status;
+        ctrl = s.ctrl;
         updateIrq();
     }
 

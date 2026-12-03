@@ -1,5 +1,6 @@
 package io.github.alenewport.silicon.dev;
 
+import io.github.alenewport.silicon.machine.Stateful;
 import io.github.alenewport.silicon.mem.Device;
 
 /**
@@ -15,7 +16,7 @@ import io.github.alenewport.silicon.mem.Device;
  *
  * <p>Thread-safe: host input devices may raise lines from a UI thread.
  */
-public final class Plic implements Device {
+public final class Plic implements Device, Stateful {
     public static final int MAX_SOURCE = 31;
     public static final int MAX_PRIORITY = 7;
     public static final int MAX_CONTEXTS = 15872;
@@ -127,6 +128,27 @@ public final class Plic implements Device {
         java.util.Arrays.fill(enable, 0);
         java.util.Arrays.fill(threshold, 0);
         inFlight = 0;
+    }
+
+    private record PlicState(int[] priority, int[] enable, int[] threshold, int level, int inFlight) implements Stateful.State {
+        @Override public long bytesExcluding(State a, State b) { return 64 + 4L * (priority.length + enable.length + threshold.length); }
+    }
+
+    /** Configuration, claims in flight and the line levels last driven by the devices. */
+    @Override
+    public synchronized State saveState(State previous) {
+        return new PlicState(priority.clone(), enable.clone(), threshold.clone(), level, inFlight);
+    }
+
+    @Override
+    public synchronized void restoreState(State state) {
+        PlicState s = Stateful.cast(state, PlicState.class);
+        if (s.enable.length != contexts) throw new IllegalArgumentException("state is for a PLIC with " + s.enable.length + " contexts");
+        System.arraycopy(s.priority, 0, priority, 0, priority.length);
+        System.arraycopy(s.enable, 0, enable, 0, contexts);
+        System.arraycopy(s.threshold, 0, threshold, 0, contexts);
+        level = s.level;
+        inFlight = s.inFlight;
     }
 
     private static void checkSource(int s) {

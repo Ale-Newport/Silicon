@@ -3,6 +3,8 @@ package io.github.alenewport.silicon.gpu;
 import io.github.alenewport.silicon.dev.Framebuffer;
 import io.github.alenewport.silicon.dev.IrqLine;
 import io.github.alenewport.silicon.dev.Mmio;
+import io.github.alenewport.silicon.machine.PageSnapshot;
+import io.github.alenewport.silicon.machine.Stateful;
 import io.github.alenewport.silicon.mem.Device;
 import java.util.Arrays;
 
@@ -17,7 +19,7 @@ import java.util.Arrays;
  * <p>Not thread-safe: drive it from the simulation thread. Internally it may use worker threads
  * (parallel mode) with results identical to sequential mode.
  */
-public final class Gpu implements Device {
+public final class Gpu implements Device, Stateful {
     public static final int ID = 0x00, VRAM_SIZE = 0x04, STATUS = 0x08, CTRL = 0x0C, IRQ_ENABLE = 0x10, IRQ_STATUS = 0x14,
             RING_BASE = 0x18, RING_SIZE = 0x1C, RING_HEAD = 0x20, RING_TAIL = 0x24, FENCE = 0x28, ERROR = 0x2C,
             ERROR_AT = 0x30, COMPUTE_UNITS = 0x34, LANES = 0x38,
@@ -195,6 +197,47 @@ public final class Gpu implements Device {
     }
 
     private void updateIrq() { irq.set((irqStatus & irqEnable) != 0); }
+
+    // ---- snapshots ----
+
+    private record GpuState(PageSnapshot vram, int[] regs, long[] counters, int[][] matrices, int[] consts, Shader fragmentShader)
+            implements Stateful.State {
+        @Override public long bytesExcluding(State a, State b) { return 400 + vram.bytesExcluding(vramOf(a), vramOf(b)); }
+    }
+
+    private static PageSnapshot vramOf(State s) { return s instanceof GpuState g ? g.vram : null; }
+
+    /**
+     * VRAM (pages unchanged since {@code previous} are shared), registers, ring position, pending
+     * time credit, statistics and all render state. The framebuffer it presents to saves its own state.
+     */
+    @Override
+    public State saveState(State previous) {
+        int[] regs = {irqEnable, irqStatus, ringBase, ringSize, head, tail, fence, error, errorAt,
+                targetBase, targetW, targetH, depthAddr, texAddr, texW, texH, state, vpX, vpY, vpW, vpH};
+        long[] counters = {credit, cycles, commands, pixels, triangles, invocations, cu.instructions, cu.faults};
+        return new GpuState(PageSnapshot.of(vram, vram.length, vramOf(previous), null), regs, counters,
+                new int[][] {matrices[0].clone(), matrices[1].clone()}, consts.clone(), fragmentShader);
+    }
+
+    @Override
+    public void restoreState(State st) {
+        GpuState s = Stateful.cast(st, GpuState.class);
+        if (s.vram.length() != vram.length) throw new IllegalArgumentException("state is for a GPU with another VRAM size");
+        s.vram.restoreInto(vram);
+        int[] r = s.regs;
+        irqEnable = r[0]; irqStatus = r[1]; ringBase = r[2]; ringSize = r[3]; head = r[4]; tail = r[5]; fence = r[6]; error = r[7];
+        errorAt = r[8]; targetBase = r[9]; targetW = r[10]; targetH = r[11]; depthAddr = r[12]; texAddr = r[13]; texW = r[14];
+        texH = r[15]; state = r[16]; vpX = r[17]; vpY = r[18]; vpW = r[19]; vpH = r[20];
+        long[] c = s.counters;
+        credit = c[0]; cycles = c[1]; commands = c[2]; pixels = c[3]; triangles = c[4]; invocations = c[5];
+        cu.instructions = c[6]; cu.faults = c[7];
+        matrices[0] = s.matrices[0].clone();
+        matrices[1] = s.matrices[1].clone();
+        System.arraycopy(s.consts, 0, consts, 0, consts.length);
+        fragmentShader = s.fragmentShader; // immutable
+        updateIrq();
+    }
 
     // ---- command processor ----
 

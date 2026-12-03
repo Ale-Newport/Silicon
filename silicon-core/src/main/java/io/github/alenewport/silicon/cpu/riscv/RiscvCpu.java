@@ -4,6 +4,7 @@ import static io.github.alenewport.silicon.cpu.riscv.Csr.*;
 
 import io.github.alenewport.silicon.machine.Cpu;
 import io.github.alenewport.silicon.machine.ExecutionListener;
+import io.github.alenewport.silicon.machine.Stateful;
 import io.github.alenewport.silicon.mem.Bus;
 import io.github.alenewport.silicon.mem.MemoryAccessException;
 import java.util.ArrayList;
@@ -21,7 +22,7 @@ import java.util.function.LongSupplier;
  * The CPU never ticks devices: the integrator (e.g. {@link RiscvMachine}) advances the bus by the
  * cycles each {@link #step()} consumed.
  */
-public final class RiscvCpu implements Cpu {
+public final class RiscvCpu implements Cpu, Stateful {
     public static final int DEFAULT_TLB_ENTRIES = 64;
 
     /** Cycle model: every step costs 1, plus these extras. */
@@ -188,6 +189,45 @@ public final class RiscvCpu implements Cpu {
     public void writeCsr(int addr, long value) {
         readCsr(addr); // existence check
         csrWrite(addr, rv32 ? (int) value : value);
+    }
+
+    // ---- snapshots ----
+
+    private record CpuState(int xlen, long[] x, long[] csrs, long pc, int priv, long cycles, long instret, boolean halted, boolean waiting,
+                            boolean reservationValid, long reservationAddr, boolean seipSoftware, boolean seipExternal,
+                            Mmu.Saved mmu) implements Stateful.State {
+        @Override public long bytesExcluding(State a, State b) { return 64 + 8 * (x.length + csrs.length) + 18L * mmu.tagVpn().length; }
+    }
+
+    /** Registers, pc, privilege, every CSR, the LR reservation, counters and the TLB. Listeners and the time source are wiring, not state. */
+    @Override
+    public State saveState(State previous) {
+        long[] csrs = {mstatus, medeleg, mideleg, mie, mtvec, mscratch, mepc, mcause, mtval, stvec, sscratch, sepc, scause, stval, satp,
+                mcounteren, scounteren, cycleOffset, instretOffset, mip};
+        return new CpuState(xlen, x.clone(), csrs, pc, priv, cycles, instret, halted, waiting, reservationValid, reservationAddr,
+                seipSoftware, seipExternal, mmu.save());
+    }
+
+    @Override
+    public void restoreState(State state) {
+        CpuState s = Stateful.cast(state, CpuState.class);
+        if (s.xlen != xlen) throw new IllegalArgumentException("state is for an RV" + s.xlen + " hart");
+        System.arraycopy(s.x, 0, x, 0, 32);
+        long[] c = s.csrs;
+        mstatus = c[0]; medeleg = c[1]; mideleg = c[2]; mie = c[3]; mtvec = c[4]; mscratch = c[5]; mepc = c[6]; mcause = c[7];
+        mtval = c[8]; stvec = c[9]; sscratch = c[10]; sepc = c[11]; scause = c[12]; stval = c[13]; satp = c[14];
+        mcounteren = c[15]; scounteren = c[16]; cycleOffset = c[17]; instretOffset = c[18]; mip = c[19];
+        pc = s.pc;
+        priv = s.priv;
+        cycles = s.cycles;
+        instret = s.instret;
+        halted = s.halted;
+        waiting = s.waiting;
+        reservationValid = s.reservationValid;
+        reservationAddr = s.reservationAddr;
+        seipSoftware = s.seipSoftware;
+        seipExternal = s.seipExternal;
+        mmu.restore(s.mmu);
     }
 
     // ---- execution ----

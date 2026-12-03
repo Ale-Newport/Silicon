@@ -1,6 +1,8 @@
 package io.github.alenewport.silicon.dev;
 
+import io.github.alenewport.silicon.machine.Stateful;
 import io.github.alenewport.silicon.mem.Device;
+import io.github.alenewport.silicon.machine.PageSnapshot;
 import java.util.Arrays;
 
 /**
@@ -9,7 +11,7 @@ import java.util.Arrays;
  * next vertical sync; a vsync happens every {@code cyclesPerFrame} guest cycles. See
  * {@code docs/devices.md}.
  */
-public final class Framebuffer implements Device {
+public final class Framebuffer implements Device, Stateful {
     public static final int WIDTH = 0x00, HEIGHT = 0x04, STRIDE = 0x08, FORMAT = 0x0C, PAGES = 0x10,
             FRONT = 0x14, VSYNC = 0x18, CTRL = 0x1C, STATUS = 0x20, PAGE_BYTES = 0x24;
     public static final int PIXELS = 0x1000;
@@ -111,6 +113,33 @@ public final class Framebuffer implements Device {
         Arrays.fill(pixels, 0);
         front = requested = ctrl = status = 0;
         vsync = frameCycles = 0;
+        updateIrq();
+    }
+
+    private record FramebufferState(PageSnapshot pixels, int front, int requested, int ctrl, int status, long vsync, long frameCycles)
+            implements Stateful.State {
+        @Override public long bytesExcluding(State a, State b) { return 64 + pixels.bytesExcluding(pixelsOf(a), pixelsOf(b)); }
+    }
+
+    private static PageSnapshot pixelsOf(State s) { return s instanceof FramebufferState f ? f.pixels : null; }
+
+    /** All pages and registers; unchanged pixel pages are shared with {@code previous}. */
+    @Override
+    public State saveState(State previous) {
+        return new FramebufferState(PageSnapshot.of(pixels, pixels.length, pixelsOf(previous), null), front, requested, ctrl, status, vsync, frameCycles);
+    }
+
+    @Override
+    public void restoreState(State state) {
+        FramebufferState s = Stateful.cast(state, FramebufferState.class);
+        if (s.pixels.length() != pixels.length) throw new IllegalArgumentException("state is for a framebuffer of another size");
+        s.pixels.restoreInto(pixels);
+        front = s.front;
+        requested = s.requested;
+        ctrl = s.ctrl;
+        status = s.status;
+        vsync = s.vsync;
+        frameCycles = s.frameCycles;
         updateIrq();
     }
 
