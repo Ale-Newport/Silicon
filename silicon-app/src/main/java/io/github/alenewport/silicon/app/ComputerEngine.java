@@ -115,6 +115,7 @@ final class ComputerEngine implements AutoCloseable {
     void saveDisk(Path file) {
         submit(() -> {
             if (computer == null) return;
+            error = null;
             try {
                 Files.write(file, computer.disk().disk().bytes());
                 message = "Saved the disk image to " + file.getFileName() + ".";
@@ -127,6 +128,7 @@ final class ComputerEngine implements AutoCloseable {
     void setRunning(boolean on) {
         submit(() -> {
             running = on && computer != null && !computer.cpu().isHalted();
+            error = null;
             if (running) message = "Running.";
             else if (computer != null) message = "Paused. Step, reverse or drag the timeline to travel in time.";
         });
@@ -289,6 +291,7 @@ final class ComputerEngine implements AutoCloseable {
     private void travel(java.util.function.Supplier<Stop> op) {
         submit(() -> {
             if (dbg == null || running) return;
+            error = null;
             Stop s = op.get();
             frontier = Math.max(frontier, dbg.instret());
             message = describe(s);
