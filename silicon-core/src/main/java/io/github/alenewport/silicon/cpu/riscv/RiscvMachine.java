@@ -32,6 +32,8 @@ public final class RiscvMachine {
     private final Uart uart = new Uart();
     private final Syscon syscon;
     private final Set<Long> breakpoints = new HashSet<>();
+    private Runnable tickHook = () -> { };
+    private long idleQuantum;
 
     public RiscvMachine(int xlen, int ramSize) {
         cpu = new RiscvCpu(xlen, bus);
@@ -60,6 +62,16 @@ public final class RiscvMachine {
         cpu.reset(RAM_BASE);
     }
 
+    /** Called after every device tick, e.g. to route device interrupt lines to the hart. */
+    public void setTickHook(Runnable hook) { tickHook = hook; }
+
+    /**
+     * While the hart waits for an interrupt with no timer armed, advance devices by this many
+     * cycles per idle step instead of stopping with WFI_IDLE (0, the default, stops). Machines with
+     * cycle-driven devices (disk, RTC, vsync) set it so those devices can still wake the hart.
+     */
+    public void setIdleQuantum(long cycles) { idleQuantum = cycles; }
+
     public void addBreakpoint(long pc) { breakpoints.add(pc); }
     public void removeBreakpoint(long pc) { breakpoints.remove(pc); }
 
@@ -68,6 +80,7 @@ public final class RiscvMachine {
         long before = cpu.cycles();
         cpu.step();
         bus.tick(cpu.cycles() - before);
+        tickHook.run();
     }
 
     /**
@@ -81,10 +94,12 @@ public final class RiscvMachine {
             if (cpu.isHalted()) return StopReason.HALTED;
             if (n > 0 && !breakpoints.isEmpty() && breakpoints.contains(cpu.pc())) return StopReason.BREAKPOINT;
             if (cpu.isWaitingForInterrupt() && (cpu.readCsr(Csr.MIP) & cpu.readCsr(Csr.MIE)) == 0) {
-                long wait = clint.cyclesUntilTimer();
-                if ((cpu.readCsr(Csr.MIE) & Csr.MTIP) == 0 || wait < 0) return StopReason.WFI_IDLE;
+                long wait = (cpu.readCsr(Csr.MIE) & Csr.MTIP) == 0 ? -1 : clint.cyclesUntilTimer();
+                if (idleQuantum > 0) wait = wait < 0 ? idleQuantum : Math.min(wait, idleQuantum);
+                if (wait < 0) return StopReason.WFI_IDLE;
                 cpu.advanceIdle(wait);
                 bus.tick(wait);
+                tickHook.run();
                 continue;
             }
             step();
