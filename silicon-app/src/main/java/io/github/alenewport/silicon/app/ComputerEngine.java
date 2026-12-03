@@ -12,9 +12,12 @@ import io.github.alenewport.silicon.mem.Ram;
 import io.github.alenewport.silicon.os.SfsImage;
 import io.github.alenewport.silicon.os.SiliconOs;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -100,8 +103,12 @@ final class ComputerEngine implements AutoCloseable {
     void bootFile(Path file) {
         submit(() -> {
             try {
-                if (Files.size(file) > MAX_DISK_BYTES) throw new IllegalArgumentException("the file is larger than " + (MAX_DISK_BYTES >> 20) + " MiB");
-                byte[] image = Files.readAllBytes(file);
+                if (!Files.isRegularFile(file)) throw new IllegalArgumentException("not a regular file");
+                byte[] image;
+                try (InputStream in = Files.newInputStream(file)) { // the size may change while reading
+                    image = in.readNBytes((int) MAX_DISK_BYTES + 1);
+                }
+                if (image.length > MAX_DISK_BYTES) throw new IllegalArgumentException("the file is larger than " + (MAX_DISK_BYTES >> 20) + " MiB");
                 String problem = checkDisk(image);
                 if (problem != null) throw new IllegalArgumentException(problem);
                 boot(image, file.getFileName().toString());
@@ -117,7 +124,7 @@ final class ComputerEngine implements AutoCloseable {
             if (computer == null) return;
             error = null;
             try {
-                Files.write(file, computer.disk().disk().bytes());
+                writeAtomically(file, computer.disk().disk().bytes());
                 message = "Saved the disk image to " + file.getFileName() + ".";
             } catch (IOException e) {
                 error = "Cannot save the disk image: " + e.getMessage();
@@ -208,6 +215,21 @@ final class ComputerEngine implements AutoCloseable {
 
     @Override
     public void close() { worker.shutdownNow(); }
+
+    /** Writes to a temporary file next to {@code file}, then moves it over, so a failed save keeps the old file. */
+    private static void writeAtomically(Path file, byte[] bytes) throws IOException {
+        Path tmp = Files.createTempFile(file.toAbsolutePath().getParent(), ".silicon-disk-", ".tmp");
+        try {
+            Files.write(tmp, bytes);
+            try {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
 
     /** Null if {@code image} is a bootable SiliconOS (SFS) disk image, otherwise what is wrong with it. */
     static String checkDisk(byte[] image) {

@@ -1,11 +1,13 @@
 package io.github.alenewport.silicon.app;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.github.alenewport.silicon.os.SiliconOs;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
@@ -137,6 +139,37 @@ class ComputerEngineTest {
         waitFor("the prompt after booting the saved image", f -> f.terminal().endsWith("$ ") && f.instret() > 0);
         Files.delete(img);
         Files.delete(bad);
+        Files.delete(dir);
+    }
+
+    @Test
+    void bootRejectsFilesThatAreNotRegular() throws Exception {
+        Path dir = Files.createTempDirectory("silicon-disk");
+        engine.bootFile(dir);
+        engine.sync();
+        assertTrue(engine.frame().error().contains("not a regular file"), engine.frame().error());
+        Files.delete(dir);
+        Path zero = Path.of("/dev/zero"); // reports size 0 but never ends
+        assumeTrue(Files.exists(zero));
+        engine.bootFile(zero);
+        engine.sync();
+        assertTrue(engine.frame().error().contains("not a regular file"), engine.frame().error());
+    }
+
+    @Test
+    void savingReplacesTheFileAndLeavesNoTemporaryFiles() throws Exception {
+        bootAndList();
+        Path dir = Files.createTempDirectory("silicon-disk");
+        Path img = dir.resolve("disk.img");
+        Files.write(img, new byte[] {1, 2, 3});
+        engine.saveDisk(img);
+        engine.sync();
+        assertNull(engine.frame().error());
+        assertNull(ComputerEngine.checkDisk(Files.readAllBytes(img)));
+        try (var files = Files.list(dir)) {
+            assertEquals(List.of(img), files.toList());
+        }
+        Files.delete(img);
         Files.delete(dir);
     }
 
