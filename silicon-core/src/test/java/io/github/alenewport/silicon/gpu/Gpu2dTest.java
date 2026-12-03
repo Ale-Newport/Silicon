@@ -194,4 +194,15 @@ class Gpu2dTest {
         gpu.tick(10);
         assertEquals(ERR_RING, gpu.read(ERROR, 4));
     }
+
+    @Test
+    void resetOntoABogusTailIsARingError() {
+        Gpu gpu = d.gpu;
+        gpu.write(RING_SIZE, 4, 64);
+        gpu.write(RING_TAIL, 4, 0x80000004L);
+        gpu.write(CTRL, 4, CTRL_RESET); // head = the bogus tail
+        gpu.write(RING_TAIL, 4, 0);
+        gpu.tick(100);
+        assertEquals(ERR_RING, gpu.read(ERROR, 4));
+    }
 }

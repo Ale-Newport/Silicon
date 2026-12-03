@@ -273,8 +273,9 @@ public final class Gpu implements Device, Stateful {
     }
 
     private boolean ringValid() {
-        long base = ringBase & 0xFFFFFFFFL, size = ringSize & 0xFFFFFFFFL, t = tail & 0xFFFFFFFFL;
-        return base % 4 == 0 && size % 4 == 0 && size >= 8 && base + size <= 4L * vram.length && t % 4 == 0 && t < size;
+        long base = ringBase & 0xFFFFFFFFL, size = ringSize & 0xFFFFFFFFL, t = tail & 0xFFFFFFFFL, h = head & 0xFFFFFFFFL;
+        return base % 4 == 0 && size % 4 == 0 && size >= 8 && base + size <= 4L * vram.length && t % 4 == 0 && t < size
+                && h % 4 == 0 && h < size;
     }
 
     private int ringWord(int i) { return vram[(ringBase + (head + 4 * i) % ringSize) >>> 2]; }
