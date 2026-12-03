@@ -146,6 +146,7 @@ class AssemblerTest {
         assertTrue(error(".zero 0x7fffffff").message().contains("out of range"));
         assertTrue(error(".p2align 40").message().contains("exponent"));
         assertTrue(error("li a0, " + "(".repeat(5000) + "1" + ")".repeat(5000)).message().contains("nested too deeply"));
+        assertTrue(error(".word 1" + "+1".repeat(10_000)).message().contains("nested too deeply"));
         assertTrue(error(".rept -1\n.endr").message().contains("out of range"));
         assertTrue(error(".macro m\nm\n.endm\nm").message().contains("nesting too deep"));
     }
