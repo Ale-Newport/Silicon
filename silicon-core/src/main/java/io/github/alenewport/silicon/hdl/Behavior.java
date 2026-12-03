@@ -332,7 +332,7 @@ final class Behavior extends Component {
                     if (w.body() != null) stmt(w.body());
                 }
                 case SysTask t -> sysTask(t);
-                case Null n -> { }
+                case Null _ -> { }
             }
         }
 
@@ -453,7 +453,7 @@ final class Behavior extends Component {
                     if (w.body() != null) collectReads(w.body(), out);
                 }
                 case SysTask t -> t.args().forEach(x -> { if (!(x instanceof Str)) c.reads(x, out); });
-                case Null n -> { }
+                case Null _ -> { }
             }
         }
     }

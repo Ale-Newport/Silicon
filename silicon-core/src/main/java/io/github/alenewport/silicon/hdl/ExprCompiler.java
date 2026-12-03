@@ -101,8 +101,8 @@ final class ExprCompiler {
 
     boolean isConst(Expr e) {
         return switch (e) {
-            case Num n -> true;
-            case Str s -> false;
+            case Num _ -> true;
+            case Str _ -> false;
             case Id id -> names.get(id.name()) instanceof Param;
             case Index ix -> isConst(ix.base()) && isConst(ix.index());
             case Range r -> isConst(r.base()) && isConst(r.msb()) && isConst(r.lsb());
@@ -383,8 +383,8 @@ final class ExprCompiler {
     /** Adds every variable or net read by {@code e} to {@code out}. */
     void reads(Expr e, Set<Var> out) {
         switch (e) {
-            case Num n -> { }
-            case Str s -> { }
+            case Num _ -> { }
+            case Str _ -> { }
             case Id id -> {
                 if (names.get(id.name()) instanceof Var v) out.add(v);
             }

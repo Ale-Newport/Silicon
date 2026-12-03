@@ -97,11 +97,9 @@ public final class VerilogExporter {
         private final Schematic s;
         private final Map<String, String> modules;
         private final Names names = new Names();
-        private final Map<Part, PartType> types = new HashMap<>();
         private final Map<Part, List<Pin>> pins = new HashMap<>();
         private final Map<Part, int[]> pinNet = new HashMap<>();   // part -> net index per pin
         private final List<String> netName = new ArrayList<>();
-        private final List<Integer> netWidth = new ArrayList<>();
         private final List<Boolean> driven = new ArrayList<>();
         private final StringBuilder decls = new StringBuilder(), body = new StringBuilder();
 
@@ -111,7 +109,6 @@ public final class VerilogExporter {
             this.modules = modules;
             for (Part p : s.parts()) {
                 PartType t = project.typeOf(p, lib);
-                types.put(p, t);
                 pins.put(p, t.pins(p));
             }
         }
@@ -191,7 +188,6 @@ public final class VerilogExporter {
 
         private int newNet(String name, int width) {
             netName.add(name);
-            netWidth.add(width);
             driven.add(false);
             return netName.size() - 1;
         }
