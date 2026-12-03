@@ -1,0 +1,194 @@
+/* Silicon themes. Light is Modena with a calmer palette; .dark re-bases Modena's derived colours,
+   which keeps text contrast automatic. Accent colours meet WCAG AA against their backgrounds. */
+
+.root {
+    -fx-font-size: 13px;
+    -fx-accent: #1f6fd6;
+    -fx-focus-color: #1f6fd6;
+    -fx-faint-focus-color: #1f6fd622;
+    -fx-base: #eef0f3;
+    -fx-background: #f6f7f9;
+    -sil-panel: #f6f7f9;
+    -sil-muted: #5b636d;
+    -sil-error: #b3261e;
+    -sil-warning: #8a5300;
+    -sil-ok: #1b6b2a;
+}
+
+.root.dark {
+    -fx-base: #2b2f35;
+    -fx-background: #1f2226;
+    -fx-control-inner-background: #24272c;
+    -fx-control-inner-background-alt: #282c31;
+    -fx-accent: #3d8fe8;
+    -fx-focus-color: #4aa3ff;
+    -fx-faint-focus-color: #4aa3ff22;
+    -fx-selection-bar-non-focused: #3a4048;
+    -sil-panel: #1f2226;
+    -sil-muted: #a4acb6;
+    -sil-error: #ff8a80;
+    -sil-warning: #ffcc80;
+    -sil-ok: #7ee08f;
+}
+
+.panel-title {
+    -fx-font-weight: bold;
+    -fx-padding: 8 10 6 10;
+}
+
+.palette, .inspector {
+    -fx-background-color: -sil-panel;
+    -fx-spacing: 4;
+    -fx-padding: 0 0 4 0;
+}
+
+.palette .text-field {
+    -fx-translate-x: 0;
+}
+
+.palette > .text-field {
+    -fx-max-width: infinity;
+}
+
+.palette, .palette > .text-field {
+    -fx-padding: 0 6 0 6;
+}
+
+.palette-category {
+    -fx-font-weight: bold;
+    -fx-text-fill: -sil-muted;
+}
+
+.inspector-grid {
+    -fx-padding: 6 10 10 10;
+}
+
+.hint {
+    -fx-text-fill: -sil-muted;
+    -fx-font-size: 12px;
+}
+
+.validation-error {
+    -fx-text-fill: -sil-error;
+    -fx-font-size: 12px;
+}
+
+.diag-error {
+    -fx-text-fill: -sil-error;
+}
+
+.diag-warning {
+    -fx-text-fill: -sil-warning;
+}
+
+.list-cell:filled:selected.diag-error, .list-cell:filled:selected.diag-warning {
+    -fx-text-fill: -fx-selection-bar-text;
+}
+
+.status-bar {
+    -fx-padding: 4 10 4 10;
+    -fx-background-color: derive(-fx-base, -6%);
+    -fx-border-color: derive(-fx-base, -15%) transparent transparent transparent;
+}
+
+.status-bar .label {
+    -fx-font-size: 12px;
+}
+
+.state-running {
+    -fx-text-fill: -sil-ok;
+    -fx-font-weight: bold;
+}
+
+.state-error {
+    -fx-text-fill: -sil-error;
+    -fx-font-weight: bold;
+}
+
+.state-paused {
+    -fx-text-fill: -sil-muted;
+}
+
+.run-button:selected {
+    -fx-base: #2e8b46;
+    -fx-text-fill: white;
+}
+
+.breadcrumb {
+    -fx-padding: 4 8 4 8;
+    -fx-alignment: center-left;
+    -fx-background-color: derive(-fx-base, -3%);
+}
+
+.crumb {
+    -fx-background-color: transparent;
+    -fx-text-fill: -fx-accent;
+    -fx-padding: 2 4 2 4;
+}
+
+.crumb:disabled {
+    -fx-opacity: 1;
+    -fx-text-fill: -fx-text-base-color;
+    -fx-font-weight: bold;
+}
+
+.breadcrumb-separator {
+    -fx-text-fill: -sil-muted;
+}
+
+.welcome, .welcome > .viewport {
+    -fx-background-color: -sil-panel;
+}
+
+.welcome-title {
+    -fx-font-size: 34px;
+    -fx-font-weight: bold;
+}
+
+.welcome-subtitle {
+    -fx-font-size: 16px;
+    -fx-text-fill: -sil-muted;
+}
+
+.welcome-section {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-padding: 14 0 0 0;
+}
+
+.accent {
+    -fx-base: -fx-accent;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.card {
+    -fx-background-color: -fx-control-inner-background;
+    -fx-background-radius: 8;
+    -fx-border-color: derive(-fx-base, -18%);
+    -fx-border-radius: 8;
+    -fx-padding: 12;
+    -fx-cursor: hand;
+}
+
+.card:hover {
+    -fx-border-color: -fx-accent;
+}
+
+.card:focused {
+    -fx-border-color: -fx-focus-color;
+    -fx-border-width: 2;
+}
+
+.card-title {
+    -fx-font-weight: bold;
+    -fx-font-size: 14px;
+}
+
+.card-text {
+    -fx-text-fill: -sil-muted;
+}
+
+.tool-strip {
+    -fx-padding: 2 6 2 6;
+}
