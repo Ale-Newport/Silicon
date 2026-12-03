@@ -30,6 +30,7 @@ import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.embed.swing.SwingFXUtils;
 import javafx.geometry.Orientation;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
@@ -69,6 +70,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 import javax.imageio.ImageIO;
@@ -207,8 +209,18 @@ final class MainWindow {
 
     void show() {
         stage.show();
+        fitOnScreen();
         timer.start();
         autosave.play();
+    }
+
+    /** Shrinks the window to the primary screen's usable area if needed and moves it fully onto that area. */
+    private void fitOnScreen() {
+        Rectangle2D area = Screen.getPrimary().getVisualBounds();
+        if (stage.getWidth() > area.getWidth()) stage.setWidth(area.getWidth());
+        if (stage.getHeight() > area.getHeight()) stage.setHeight(area.getHeight());
+        stage.setX(Math.max(area.getMinX(), Math.min(stage.getX(), area.getMaxX() - stage.getWidth())));
+        stage.setY(Math.max(area.getMinY(), Math.min(stage.getY(), area.getMaxY() - stage.getHeight())));
     }
 
     /** Stops timers and threads, and removes this session's autosave (the user chose to close). */
