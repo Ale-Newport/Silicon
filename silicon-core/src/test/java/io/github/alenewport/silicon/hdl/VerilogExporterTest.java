@@ -218,4 +218,20 @@ class VerilogExporterTest {
         port(w, PartLibrary.PIN_OUT, "y", 1, 2, 0);
         assertTrue(assertThrows(IllegalArgumentException.class, () -> VerilogExporter.export(bad)).getMessage().contains("schematic has errors"));
     }
+
+    @Test
+    void longWiredChainExportsQuickly() {
+        int n = 100_000;
+        Project p = new Project("chain");
+        Schematic s = p.addCircuit(new Schematic("chain"));
+        port(s, PartLibrary.PIN_IN, "a", 1, -12, 0);   // pin at (-10, 0)
+        s.wire(-10, 0, 0, 0);
+        for (int i = 0; i < n; i++) {
+            s.parts().add(new Part("g" + i, "NOT", new Point(10 * i, -1)));  // in (10i, 0), out (10i + 3, 0); ids are unique
+            s.wire(10 * i + 3, 0, 10 * i + 10, 0);
+        }
+        port(s, PartLibrary.PIN_OUT, "y", 1, 10 * n, 0);
+        String v = assertTimeoutPreemptively(java.time.Duration.ofSeconds(20), () -> VerilogExporter.export(p));
+        assertTrue(v.contains("output y") && v.contains("endmodule"), "exported");
+    }
 }

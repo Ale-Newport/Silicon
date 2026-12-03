@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Writes a schematic hierarchy as structural Verilog: one module per circuit reachable from the
@@ -140,8 +141,18 @@ public final class VerilogExporter {
             }
             int[] parent = new int[points.size()];
             for (int i = 0; i < parent.length; i++) parent[i] = i;
-            for (Wire w : s.wires())
-                for (int i = 0; i < points.size(); i++) if (w.contains(points.get(i))) union(parent, ids.get(w.a()), i);
+            // Index points by column and row, as the elaborator does, so each wire finds its points quickly.
+            Map<Integer, TreeMap<Integer, Integer>> byX = new HashMap<>(), byY = new HashMap<>();
+            for (int i = 0; i < points.size(); i++) {
+                byX.computeIfAbsent(points.get(i).x(), k -> new TreeMap<>()).put(points.get(i).y(), i);
+                byY.computeIfAbsent(points.get(i).y(), k -> new TreeMap<>()).put(points.get(i).x(), i);
+            }
+            for (Wire w : s.wires()) {
+                boolean vertical = w.a().x() == w.b().x();
+                TreeMap<Integer, Integer> line = vertical ? byX.get(w.a().x()) : byY.get(w.a().y());
+                int from = vertical ? w.a().y() : w.a().x(), to = vertical ? w.b().y() : w.b().x();
+                for (int i : line.subMap(Math.min(from, to), true, Math.max(from, to), true).values()) union(parent, ids.get(w.a()), i);
+            }
             Map<String, Integer> tunnels = new HashMap<>();
             for (Part p : s.parts())
                 if (p.type().equals(PartLibrary.TUNNEL)) {
