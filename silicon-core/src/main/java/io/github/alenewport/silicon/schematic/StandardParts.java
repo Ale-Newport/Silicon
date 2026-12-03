@@ -109,11 +109,11 @@ final class StandardParts {
         box(lib, "PRIORITY_ENCODER", "Priority encoder", "Routing", "Index of the highest set input, plus a valid flag.", List.of(SEL, L),
                 p -> new PriorityEncoder(SEL.intValue(p)), p -> seq("i", 1 << SEL.intValue(p)), p -> names("index", "valid"));
         box(lib, "SPLITTER", "Splitter", "Wiring", "Splits a bus into fields (LSB field first).", List.of(FIELDS, L),
-                p -> new Splitter(fields(p)), p -> names("bus"), p -> seq("f", fields(p).length));
+                p -> new Splitter(fields(p)).withDelay(0), p -> names("bus"), p -> seq("f", fields(p).length));
         box(lib, "JOINER", "Joiner", "Wiring", "Joins fields into a bus (LSB field first).", List.of(FIELDS, L),
-                p -> new Joiner(fields(p)), p -> seq("f", fields(p).length), p -> names("bus"));
+                p -> new Joiner(fields(p)).withDelay(0), p -> seq("f", fields(p).length), p -> names("bus"));
         box(lib, "BIT_EXTENDER", "Bit extender", "Wiring", "Zero/sign-extends or truncates a bus.", List.of(IN_WIDTH, OUT_WIDTH, SIGNED, L),
-                p -> new BitExtender(IN_WIDTH.intValue(p), OUT_WIDTH.intValue(p), signed(p)), p -> names("in"), p -> names("out"));
+                p -> new BitExtender(IN_WIDTH.intValue(p), OUT_WIDTH.intValue(p), signed(p)).withDelay(0), p -> names("in"), p -> names("out"));
         // Arithmetic
         box(lib, "HALF_ADDER", "Half adder", "Arithmetic", "Adds two bits.", List.of(L),
                 p -> new HalfAdder(), p -> names("a", "b"), p -> names("sum", "carry"));
