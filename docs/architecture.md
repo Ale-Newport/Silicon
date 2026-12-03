@@ -94,6 +94,23 @@ are registered in a `PartLibrary`; the editor's palette lists whatever is regist
   shell, GUI and benchmarks written in SiliconC), its build pipeline and the SFS disk format
   (`docs/os.md`).
 
+## Desktop app (`silicon-app`)
+
+Each part of the app runs its core objects on one worker thread of its own and publishes
+immutable frames that the JavaFX thread renders:
+
+- `SimEngine` simulates the circuit being edited; `Document` and `UndoStack` hold the project as
+  JSON states, and `Recovery` autosaves it for crash recovery.
+- `ProgramEngine` builds and runs programs from the code workspace (assembly, SiliconC, ISA
+  assembly, Verilog testbenches) under an instruction budget, for the console and the CPU view.
+- `ComputerEngine` runs SiliconOS on the full computer through the time-travel debugger, for the
+  Computer tab.
+- `LabEngine` runs Performance Lab workloads and sweeps.
+- `Challenges` checks learning-path solutions by simulating them against every input combination
+  or a clocked script.
+
+See `docs/app.md` and `docs/computer-and-lab.md`.
+
 ## File formats
 
 - `.silicon` project files: JSON, `"format": "silicon-project"`, integer `version` (currently 1).
