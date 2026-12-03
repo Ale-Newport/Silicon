@@ -41,14 +41,16 @@ final class DisasmCommand implements Callable<Integer> {
         }
         ElfFile elf = Toolchain.parseElf(file, data);
         boolean relocatable = elf.type() == ElfFile.ET_REL;
+        Map<Integer, Map<Long, String>> labelsBySection = new HashMap<>(); // symbols() decodes the table on every call
+        for (ElfSymbol s : elf.symbols()) {
+            if (s.name().isEmpty() || s.type() > ElfFile.STT_FUNC) continue;
+            Map<Long, String> labels = labelsBySection.computeIfAbsent(s.shndx(), k -> new HashMap<>());
+            if (s.bind() != ElfFile.STB_LOCAL || !labels.containsKey(s.value())) labels.put(s.value(), s.name());
+        }
         int sections = 0;
         for (SectionHeader sh : elf.sections()) {
             if ((sh.flags() & ElfFile.SHF_EXECINSTR) == 0 || sh.type() != ElfFile.SHT_PROGBITS || sh.size() == 0) continue;
-            Map<Long, String> labels = new HashMap<>();
-            for (ElfSymbol s : elf.symbols()) {
-                if (s.shndx() != sh.index() || s.name().isEmpty() || s.type() > ElfFile.STT_FUNC) continue;
-                if (s.bind() != ElfFile.STB_LOCAL || !labels.containsKey(s.value())) labels.put(s.value(), s.name());
-            }
+            Map<Long, String> labels = labelsBySection.getOrDefault(sh.index(), Map.of());
             byte[] code = elf.contents(sh);
             out.printf("%sDisassembly of section %s:\n", sections++ == 0 ? "" : "\n", sh.name());
             list(out, new Disassembler(elf.xlen(), true, labels::get), code, relocatable ? 0 : sh.addr());
