@@ -145,6 +145,9 @@ class AssemblerTest {
     @Test
     void boundsHostileInput() {
         assertTrue(error(".zero 0x7fffffff").message().contains("out of range"));
+        String sections = "";
+        for (int i = 0; i < 5; i++) sections += ".section .d" + i + ", \"a\"\n.space 0x3F00000\n";
+        assertTrue(error(sections).message().contains("sections together exceed"));
         assertTrue(error(".p2align 40").message().contains("exponent"));
         assertTrue(error("li a0, " + "(".repeat(5000) + "1" + ")".repeat(5000)).message().contains("nested too deeply"));
         assertTrue(error(".word 1" + "+1".repeat(10_000)).message().contains("nested too deeply"));
