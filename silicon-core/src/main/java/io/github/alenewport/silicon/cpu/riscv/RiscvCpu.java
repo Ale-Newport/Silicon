@@ -239,7 +239,7 @@ public final class RiscvCpu implements Cpu, Stateful {
     private record CpuState(int xlen, long[] x, long[] csrs, long pc, int priv, long cycles, long instret, boolean halted, boolean waiting,
                             boolean reservationValid, long reservationAddr, boolean seipSoftware, boolean seipExternal,
                             Mmu.Saved mmu) implements Stateful.State {
-        @Override public long bytesExcluding(State a, State b) { return 64 + 8 * (x.length + csrs.length) + 18L * mmu.tagVpn().length; }
+        @Override public long bytesExcluding(State a, State b) { return 64 + 8L * (x.length + csrs.length) + 18L * mmu.tagVpn().length; }
     }
 
     /** Registers, pc, privilege, every CSR, the LR reservation, counters and the TLB. Listeners and the time source are wiring, not state. */

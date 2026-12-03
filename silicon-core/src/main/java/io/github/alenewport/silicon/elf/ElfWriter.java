@@ -145,7 +145,7 @@ public final class ElfWriter {
     private int ehsize() { return is64 ? 64 : 52; }
     private int phentsize() { return is64 ? 56 : 32; }
 
-    private void pad(long size) { while (out.size() < size) out.write(0); }
+    private void pad(int size) { while (out.size() < size) out.write(0); }
 
     private void alignTo(int a) { pad(out.size() + (-out.size() & a - 1)); }
 
