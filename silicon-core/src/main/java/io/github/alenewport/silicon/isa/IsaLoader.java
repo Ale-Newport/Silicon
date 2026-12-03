@@ -202,13 +202,9 @@ public final class IsaLoader {
         List<Register> registers = registers(root, addressWidth, globals);
         RegisterFile rf = registerFile(root, globals);
         List<Format> formats = new ArrayList<>();
-        Map<String, Obj> formatNodes = new LinkedHashMap<>();
         for (Node fn : array(root, "formats", "the ISA", true)) {
             Format f = format(fn, cellBits, globals, rf, formats);
-            if (f != null) {
-                formats.add(f);
-                formatNodes.put(f.name(), (Obj) fn);
-            }
+            if (f != null) formats.add(f);
         }
         List<Instruction> instructions = new ArrayList<>();
         IsaSpec spec = new IsaSpec(name, id, description, wordSize, dataWidth, addressWidth, endian, cells, cellBits,
@@ -338,7 +334,7 @@ public final class IsaLoader {
             Node gl = globals.get(fname);
             if (gl != null) err(o.members().get("name"), "field '" + fname + "' has the same name as a register or flag (line " + gl.line() + ")");
             if (fields.stream().anyMatch(x -> x.name().equals(fname))) err(o.members().get("name"), "duplicate field '" + fname + "' in format " + name);
-            var m = java.util.regex.Pattern.compile("(\\d+)(?::(\\d+))?").matcher(bits);
+            var m = java.util.regex.Pattern.compile("(\\d{1,6})(?::(\\d{1,6}))?").matcher(bits);
             if (!m.matches()) { err(o.members().get("bits"), "bits must look like \"7:4\" (hi:lo) or \"3\""); continue; }
             int hi = Integer.parseInt(m.group(1)), lo = m.group(2) == null ? hi : Integer.parseInt(m.group(2));
             if (lo > hi) { err(o.members().get("bits"), "bit range " + bits + " must be written hi:lo"); continue; }
