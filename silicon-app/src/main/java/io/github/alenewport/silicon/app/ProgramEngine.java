@@ -131,7 +131,8 @@ final class ProgramEngine implements AutoCloseable {
                 console.setLength(0);
             }
             print("--- " + title + " ---\n");
-            generation++;
+            generation++; // drops any slice still queued for the previous program
+            state = State.PAUSED; // a fresh program can run whatever the last one ended in
             if (run) resumeNow();
             else {
                 // Skip the runtime's start-up code: stop at main when there is one.
