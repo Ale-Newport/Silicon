@@ -77,6 +77,9 @@ final class CircuitCanvas extends Region {
     private Point wireStart;
     private List<Point> wirePreview;
     private Boolean horizontalFirst;
+    /** The grid point and mode the wire preview was last computed for, so drags within a cell skip routing. */
+    private Point previewTarget;
+    private boolean previewRouted;
     private Palette.Item placing;
     private Point ghostAt;
     private Part pendingToggle;
@@ -561,6 +564,7 @@ final class CircuitCanvas extends Region {
         wireStart = from;
         wirePreview = List.of(from);
         horizontalFirst = null;
+        previewTarget = null;
     }
 
     private void startMove() {
@@ -620,6 +624,9 @@ final class CircuitCanvas extends Region {
     }
 
     private void updateWirePreview(Point to, boolean route) {
+        if (to.equals(previewTarget) && route == previewRouted) return;
+        previewTarget = to;
+        previewRouted = route;
         if (horizontalFirst == null && !to.equals(wireStart))
             horizontalFirst = Math.abs(to.x() - wireStart.x()) >= Math.abs(to.y() - wireStart.y());
         List<Point> r = route ? Router.route(wireStart, to, obstacles(), sheet().wires()) : null;
