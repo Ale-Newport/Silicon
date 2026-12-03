@@ -72,7 +72,7 @@ final class PartPainter {
                 case "PROBE" -> drawProbe(live.apply(0), p.get("radix"), t.size(p).x());
                 case PartLibrary.PIN_IN -> drawPort(true, live.apply(0));
                 case PartLibrary.PIN_OUT -> drawPort(false, live.apply(0));
-                case PartLibrary.TUNNEL -> drawTunnel(PartLibrary.LABEL.value(p));
+                case PartLibrary.TUNNEL -> drawTunnel(PartLibrary.TUNNEL_LABEL.value(p));
                 case PartLibrary.SUB -> drawBox(p, t, t.name());
                 default -> drawBox(p, t, t.name().length() * 0.45 <= t.size(p).x() - 2 ? t.name() : t.id());
             }

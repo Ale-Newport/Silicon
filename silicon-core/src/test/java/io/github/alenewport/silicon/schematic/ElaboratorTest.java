@@ -165,4 +165,20 @@ class ElaboratorTest {
         assertEquals(Value.ONE, ((Probe) e.component("led")).value());
         assertNull(e.wireNet("", 2), "floating wires have no net");
     }
+
+    @Test
+    void unlabelledTunnelUsesTheLabelTheInspectorShows() {
+        Project p = new Project("t");
+        Schematic s = p.addCircuit(new Schematic("main"));
+        s.add(new Part("sw", "SWITCH", new Point(0, 0)));               // out (3,1)
+        s.add(new Part("t1", PartLibrary.TUNNEL, new Point(3, 1)));     // label unset: shows "net"
+        s.add(new Part("t2", PartLibrary.TUNNEL, new Point(20, 1)).set("label", "net"));
+        s.add(new Part("led", "LED", new Point(20, 0)));                // in (20,1)
+        Elaboration e = Elaborator.elaborate(p);
+        assertEquals(java.util.List.of(), e.diagnostics());
+        Simulator sim = new Simulator(e.netlist());
+        e.inputs().get("sw").set(sim, 1);
+        sim.settle();
+        assertEquals(Value.ONE, ((Probe) e.component("led")).value());
+    }
 }
