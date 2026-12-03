@@ -132,8 +132,6 @@ interface Target {
             });
         }
 
-        RiscvMachine machine() { return m; }
-
         @Override
         public Stop run(long maxSteps) {
             if (fault != null) return Stop.FAULT;
@@ -263,8 +261,6 @@ interface Target {
             dis = new io.github.alenewport.silicon.isa.Disassembler(p.spec());
             for (var e : p.sourceMap()) if (e.instruction()) starts.add(e.address());
         }
-
-        IsaCpu cpu() { return cpu; }
 
         @Override
         public Stop run(long maxSteps) {

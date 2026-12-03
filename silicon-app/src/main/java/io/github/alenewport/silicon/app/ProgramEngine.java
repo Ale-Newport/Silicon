@@ -47,10 +47,9 @@ final class ProgramEngine implements AutoCloseable {
 
     /** What the CPU view shows. {@code memory} holds cells from {@code memoryAddress} (-1 = outside memory). */
     record Snapshot(long serial, State state, String title, String message, long pc, long instret, List<Cpu.Register> registers,
-                    List<Target.Line> disassembly, Pos source, long memoryAddress, long[] memory, int cellBits,
-                    long memoryStart, long memoryEnd, Set<Long> breakpoints) {
+                    List<Target.Line> disassembly, Pos source, long memoryAddress, long[] memory, int cellBits, Set<Long> breakpoints) {
         static final Snapshot EMPTY = new Snapshot(0, State.NONE, "", "Build and run a program from a code tab.", 0, 0, List.of(), List.of(),
-                null, 0, new long[0], 8, 0, 0, Set.of());
+                null, 0, new long[0], 8, Set.of());
 
         boolean loaded() { return state != State.NONE; }
     }
@@ -80,8 +79,6 @@ final class ProgramEngine implements AutoCloseable {
     ProgramEngine(Executor ui) { this.ui = ui; }
 
     Snapshot snapshot() { return snapshot; }
-
-    long budget() { return budget; }
 
     void setBudget(long instructions) { budget = Math.max(1, instructions); }
 
@@ -300,7 +297,7 @@ final class ProgramEngine implements AutoCloseable {
 
     private void publish() {
         if (target == null) {
-            snapshot = new Snapshot(++serial, State.NONE, "", message, 0, 0, List.of(), List.of(), null, 0, new long[0], 8, 0, 0, Set.of());
+            snapshot = new Snapshot(++serial, State.NONE, "", message, 0, 0, List.of(), List.of(), null, 0, new long[0], 8, Set.of());
             return;
         }
         List<Cpu.Register> regs = target.registers();
@@ -314,7 +311,7 @@ final class ProgramEngine implements AutoCloseable {
         long[] cells = new long[MEMORY_CELLS];
         for (int i = 0; i < cells.length; i++) cells[i] = target.cell(mem + i);
         snapshot = new Snapshot(++serial, state, title, message, pc, target.instret(), regs, target.disassembly(pc, BEFORE, AFTER),
-                target.source(pc), mem, cells, target.cellBits(), target.memoryStart(), target.memoryEnd(), Set.copyOf(breakpoints));
+                target.source(pc), mem, cells, target.cellBits(), Set.copyOf(breakpoints));
     }
 
     // ---- Verilog ---------------------------------------------------------------------------------
