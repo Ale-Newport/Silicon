@@ -32,8 +32,11 @@ final class Router {
         byte[] blocked = new byte[cells];
         boolean[] horizWire = new boolean[cells], vertWire = new boolean[cells];
         for (Geometry.Box b : obstacles) {
-            for (int y = (int) Math.ceil(b.y0()); y <= Math.floor(b.y1()); y++)
-                for (int x = (int) Math.ceil(b.x0()); x <= Math.floor(b.x1()); x++) {
+            // Only the part of the box inside the window matters; clamping also keeps the int loops from overflowing.
+            int bx0 = (int) Math.max(x0, Math.ceil(b.x0())), bx1 = (int) Math.min(x0 + w - 1, Math.floor(b.x1()));
+            int by0 = (int) Math.max(y0, Math.ceil(b.y0())), by1 = (int) Math.min(y0 + h - 1, Math.floor(b.y1()));
+            for (int y = by0; y <= by1; y++)
+                for (int x = bx0; x <= bx1; x++) {
                     int i = index(x - x0, y - y0, w, h);
                     if (i >= 0) blocked[i] = 1;
                 }
