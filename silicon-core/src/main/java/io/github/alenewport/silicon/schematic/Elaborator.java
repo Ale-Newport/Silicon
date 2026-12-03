@@ -75,6 +75,7 @@ public final class Elaborator {
         List<Point> points = new ArrayList<>();
         List<PinRef> pins = new ArrayList<>();
         Map<Part, PartType> types = new HashMap<>();
+        Map<Part, int[]> pinRange = new HashMap<>();   // each part's pins are contiguous in pins
         for (Part p : s.parts()) {
             PartType t;
             try {
@@ -116,6 +117,7 @@ public final class Elaborator {
                 }
             }
             types.put(p, t);
+            pinRange.put(p, new int[]{pins.size(), pins.size() + ps.size()});
             for (int i = 0; i < ps.size(); i++) {
                 Point at = p.pinPosition(ps.get(i).offset());
                 pins.add(new PinRef(p, i, ps.get(i), at));
@@ -199,7 +201,8 @@ public final class Elaborator {
         for (Part p : s.parts()) {
             PartType t = types.get(p);
             if (t == null || p.type().equals(PartLibrary.TUNNEL)) continue;
-            List<PinRef> mine = pins.stream().filter(r -> r.part == p).toList();
+            int[] range = pinRange.get(p);
+            List<PinRef> mine = pins.subList(range[0], range[1]);
             String name = path + p.id();
             if (isPort(p)) {
                 if (ports != null) continue;
