@@ -142,9 +142,10 @@ misses and page walks add nothing. This is a simple documented model, not a timi
 * **UART** (16550 subset, byte-wide registers): RBR/THR/DLL (0), IER/DLM (1), IIR/FCR (2), LCR
   (3), MCR (4, bit 4 = loopback), LSR (5: DR, OE, THRE, TEMT), MSR (6, reads 0), SCR (7). Transmit
   is instant; bytes go to an optional `setTransmitListener` callback and a bounded buffer
-  (`takeOutput()`, default 1 MiB, overflow counted in `droppedOutput()`). The host feeds the
-  16-byte rx FIFO with `receive(b)` (returns false when full). `interruptPending()` exposes the
-  interrupt level; `RiscvComputer` routes it to PLIC source 1, `RiscvMachine` leaves it unwired.
+  (`takeOutput()`, default 1 MiB; when full the oldest half is discarded and counted in
+  `droppedOutput()`). The host feeds the 16-byte rx FIFO with `receive(b)` (returns false when
+  full). `interruptPending()` exposes the interrupt level; `RiscvComputer` routes it to PLIC
+  source 1, `RiscvMachine` leaves it unwired.
 * **syscon**: 32-bit register at offset 0 using the SiFive test-finisher encoding: `0x5555`
   powers off with exit code 0, `0x3333 | code << 16` powers off with `code`; other values are
   ignored. Power-off halts the hart (`isHalted()`).
