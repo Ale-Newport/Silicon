@@ -67,6 +67,21 @@ class ExamplesTest {
     }
 
     @Test
+    void vprintfForwardsVariadicArguments() {
+        String src = """
+                extern int putchar(int c);
+                int log(const char* tag, const char* fmt, ...) {
+                    int n = fmt_printf(putchar, "[%s] ", tag);
+                    return n + fmt_vprintf(putchar, fmt, va_start());
+                }
+                int main() { return log("os", "%d+%x=%s", 2, 0xa, "twelve"); }
+                """;
+        Cc.Outcome o = Cc.run(Cc.ir(SiliconC.Options.O1, src, "lib/string.sc", "lib/fmt.sc"), "main");
+        assertEquals("[os] 2+a=twelve", o.out());
+        assertEquals(o.out().length(), o.value());
+    }
+
+    @Test
     void stringLibraryEdgeCases() {
         assertEquals(1, Cc.main("""
                 int main() {

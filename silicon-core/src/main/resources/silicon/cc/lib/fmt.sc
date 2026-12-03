@@ -37,7 +37,12 @@ int fmt_pad(fmt_putc out, int n, char c) {
 // '0' (zero pad) and a decimal width, e.g. "%08x", "%-6s", "%5d". Every variadic argument is one
 // 32-bit word. Returns the number of characters written.
 int fmt_printf(fmt_putc out, const char* fmt, ...) {
-    uint* ap = va_start();
+    return fmt_vprintf(out, fmt, va_start());
+}
+
+// Like fmt_printf, with the arguments given as a pointer to consecutive 32-bit words (for
+// example the va_start() of the caller), so other variadic functions can forward to it.
+int fmt_vprintf(fmt_putc out, const char* fmt, uint* ap) {
     int count = 0;
     char buf[34];
     for (; *fmt; fmt++) {
