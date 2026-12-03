@@ -19,6 +19,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /**
@@ -26,15 +27,17 @@ import java.util.stream.Collectors;
  * sheet per module (per parameter set), laid out and wired by {@link AutoLayout}.
  *
  * <p>Translatable: ports (PIN_IN/PIN_OUT), gate primitives, continuous assignments whose
- * right-hand side uses only {@code ~ & | ^ ~^}, constants, plain names of the target's width and
- * the tri-state form {@code c ? x : 'bz}, module instances (SUB), and registers written as
+ * right-hand side uses only {@code ~ & | ^ ~^}, constants, names, constant bit- and part-selects,
+ * concatenations, replications and the tri-state form {@code c ? x : 'bz}; module instances (SUB);
+ * selects and concatenations as assignment targets and output connections; and registers written as
  * {@code always @(posedge clk) q <= d;} optionally with {@code if (en)} and an asynchronous
  * reset to zero ({@code always @(posedge clk or posedge rst) if (rst) q <= 0; else q <= d;}, or
- * {@code negedge rst_n} with {@code if (!rst_n)}). Anything else is rejected with an
+ * {@code negedge rst_n} with {@code if (!rst_n)}). Selects, concatenations and unsigned width
+ * changes become zero-delay SPLITTER and JOINER parts. Anything else is rejected with an
  * {@link HdlException} naming the construct and its location.
  */
 public final class HdlTranslator {
-    /** Bound on parts per sheet; the elaborator's geometric connectivity is quadratic in sheet size. */
+    /** Bound on parts per sheet, so translated circuits stay readable. */
     public static final int MAX_PARTS = 2000;
 
     private final String file;
@@ -93,6 +96,8 @@ public final class HdlTranslator {
         final Map<Var, Integer> netOf = new HashMap<>();
         final Map<String, Integer> constants = new HashMap<>();
         final Set<Var> registers = new HashSet<>();
+        /** Parts of a variable driven through selects: storage lo -> {width, net}. */
+        final Map<Var, TreeMap<Integer, int[]>> pieces = new LinkedHashMap<>();
         int nets;
 
         Sheet(String name, ModuleInfo info) {
@@ -130,11 +135,19 @@ public final class HdlTranslator {
                         } else drive(v, d.init(), 0, d.pos());
                     }
                     case ContAssign a -> {
-                        if (!(a.lhs() instanceof Id id) || c.var(id) == null) throw cannot(a.lhs().pos(), "an assignment to a bit-select, part-select or concatenation");
                         int delay = a.delay() == null ? 0 : c.constSmall(a.delay(), "delay", 1_000_000_000);
                         if (delay < 0 || delay > 1000) throw cannot(a.delay().pos(), "a delay outside 0..1000");
-                        c.lvalue(id, false);
-                        drive(c.var(id), a.rhs(), delay, a.pos());
+                        int w = c.lvalue(a.lhs(), false).width();
+                        if (a.lhs() instanceof Id id) drive(c.var(id), a.rhs(), delay, a.pos());
+                        else {
+                            int r = expr(a.rhs(), w);
+                            if (delay > 0) {
+                                int o = nets++;
+                                node("buf", "BUFFER").to("in", r).to("out", o).part.set("width", w).set("delay", delay);
+                                r = o;
+                            }
+                            assign(a.lhs(), r);
+                        }
                     }
                     case GateInst g -> gate(g);
                     case ModInst mi -> instance(mi);
@@ -146,6 +159,7 @@ public final class HdlTranslator {
             }
             for (Var v : info.vars.values())
                 if (v.reg && !registers.contains(v)) throw cannot(v.pos, "variable '" + v.name + "', which is not written by a register pattern");
+            pieces.forEach(this::join);
             AutoLayout.place(schematic, nodes, p -> project.typeOf(p, lib));
         }
 
@@ -154,18 +168,126 @@ public final class HdlTranslator {
             int w = target.width();
             Type t = c.type(rhs);
             int out = net(target);
-            if (rhs instanceof Id id && !c.isConst(id)) {
-                checkWidth(id, w);
-                node("buf", "BUFFER").to("in", net(c.var(id))).to("out", out).part.set("width", w).set("delay", delay);
-                return;
-            }
             gen(rhs, w, Math.max(w, t.width()), t.signed(), out, delay);
+        }
+
+        /** Net carrying {@code e} as a {@code w}-bit value (Verilog assignment-context rules). */
+        int expr(Expr e, int w) {
+            Type t = c.type(e);
+            return gen(e, w, Math.max(w, t.width()), t.signed(), -1, 0);
         }
 
         void checkWidth(Id id, int w) {
             Var v = c.var(id);
-            if (v.width() != w)
-                throw cannot(id.pos(), "'" + id.name() + "' (" + v.width() + " bits) in a " + w + "-bit context: widening or narrowing needs a splitter");
+            if (v.width() != w) throw cannot(id.pos(), "'" + id.name() + "' (" + v.width() + " bits) where " + w + " bits are required");
+        }
+
+        /** {@code net} itself when no destination is given, otherwise a buffer driving {@code dest}. */
+        int place(int net, int w, int dest, int delay) {
+            if (dest < 0) return net;
+            node("buf", "BUFFER").to("in", net).to("out", dest).part.set("width", w).set("delay", delay);
+            return dest;
+        }
+
+        static String fields(List<Integer> widths) {
+            return widths.stream().map(String::valueOf).collect(Collectors.joining(","));
+        }
+
+        /** Net of storage bits [lo, lo + width) of {@code v}. */
+        int slice(Var v, int lo, int width) {
+            if (lo == 0 && width == v.width()) return net(v);
+            List<Integer> f = new ArrayList<>();
+            if (lo > 0) f.add(lo);
+            f.add(width);
+            if (lo + width < v.width()) f.add(v.width() - lo - width);
+            int o = nets++;
+            node("split", "SPLITTER").to("bus", net(v)).to("f" + (lo > 0 ? 1 : 0), o).part.set("fields", fields(f));
+            return o;
+        }
+
+        /** Zero-extends or truncates an unsigned value; sign extension has no standard part here. */
+        int resize(int net, int from, int to, boolean signed, Pos at) {
+            if (from == to) return net;
+            int o = nets++;
+            if (from > to) {
+                node("split", "SPLITTER").to("bus", net).to("f0", o).part.set("fields", fields(List.of(to, from - to)));
+                return o;
+            }
+            if (signed) throw cannot(at, "sign extension of a " + from + "-bit value to " + to + " bits");
+            node("join", "JOINER").to("f0", net).to("f1", constant(Value.of(to - from, 0))).to("bus", o).part.set("fields", fields(List.of(from, to - from)));
+            return o;
+        }
+
+        /** Joins {@code items} (most significant first, each self-determined), repeated {@code times}. */
+        int concat(List<Expr> items, int times) {
+            List<Integer> parts = new ArrayList<>(), widths = new ArrayList<>();
+            for (Expr x : items.reversed()) {
+                Type t = c.type(x);
+                parts.add(gen(x, t.width(), t.width(), t.signed(), -1, 0));
+                widths.add(t.width());
+            }
+            List<Integer> in = new ArrayList<>(), f = new ArrayList<>();
+            for (int k = 0; k < times; k++) {
+                in.addAll(parts);
+                f.addAll(widths);
+            }
+            if (in.size() == 1) return in.getFirst();
+            if (in.size() > 64) throw cannot(items.getFirst().pos(), "a concatenation of more than 64 fields");
+            int o = nets++;
+            AutoLayout.Node n = node("join", "JOINER");
+            for (int k = 0; k < in.size(); k++) n.to("f" + k, in.get(k));
+            n.to("bus", o).part.set("fields", fields(f));
+            return o;
+        }
+
+        /** Drives the target {@code lhs} (a name, select or concatenation) from {@code src}. */
+        void assign(Expr lhs, int src) {
+            if (lhs instanceof Id id) {
+                node("buf", "BUFFER").to("in", src).to("out", net(c.var(id))).part.set("width", c.var(id).width()).set("delay", 0);
+                return;
+            }
+            List<Expr> targets = lhs instanceof Concat k ? k.items().reversed() : List.of(lhs);
+            List<Integer> widths = new ArrayList<>();
+            for (Expr t : targets) widths.add(c.type(t).width());
+            AutoLayout.Node split = targets.size() == 1 ? null : node("split", "SPLITTER").to("bus", src);
+            if (split != null) split.part.set("fields", fields(widths));
+            for (int k = 0; k < targets.size(); k++) {
+                int part = split == null ? src : nets++;
+                if (split != null) split.to("f" + k, part);
+                Expr t = targets.get(k);
+                switch (t) {
+                    case Id id -> assign(id, part);
+                    case Index ix -> piece(c.var(ix.base()), c.bitOf(ix), 1, part, ix.pos());
+                    case Range r -> {
+                        int[] lw = c.rangeOf(r);
+                        piece(c.var(r.base()), lw[0], lw[1], part, r.pos());
+                    }
+                    case Concat k2 -> assign(k2, part);
+                    default -> throw cannot(t.pos(), "this assignment target");
+                }
+            }
+        }
+
+        void piece(Var v, int lo, int width, int net, Pos at) {
+            TreeMap<Integer, int[]> m = pieces.computeIfAbsent(v, k -> new TreeMap<>());
+            var below = m.floorEntry(lo + width - 1);
+            if (below != null && below.getKey() + below.getValue()[0] > lo) throw cannot(at, "overlapping drivers of bits of '" + v.name + "'");
+            m.put(lo, new int[]{width, net});
+        }
+
+        /** Joins a variable's separately driven pieces; bits nobody drives stay unconnected (Z). */
+        void join(Var v, TreeMap<Integer, int[]> m) {
+            AutoLayout.Node n = node("join", "JOINER");
+            List<Integer> f = new ArrayList<>();
+            int at = 0;
+            for (var e : m.entrySet()) {
+                if (e.getKey() > at) f.add(e.getKey() - at);
+                n.to("f" + f.size(), e.getValue()[1]);
+                f.add(e.getValue()[0]);
+                at = e.getKey() + e.getValue()[0];
+            }
+            if (at < v.width()) f.add(v.width() - at);
+            n.to("bus", net(v)).part.set("fields", fields(f));
         }
 
         /**
@@ -183,11 +305,19 @@ public final class HdlTranslator {
             }
             return switch (e) {
                 case Id id -> {
-                    checkWidth(id, w);
-                    if (dest < 0) yield net(c.var(id));
-                    node("buf", "BUFFER").to("in", net(c.var(id))).to("out", dest).part.set("width", w).set("delay", delay);
-                    yield dest;
+                    Var v = c.var(id);
+                    yield place(resize(net(v), v.width(), w, cs, id.pos()), w, dest, delay);
                 }
+                case Index ix when c.var(ix.base()) != null -> {
+                    if (!c.isConst(ix.index())) throw cannot(ix.pos(), "a bit-select with a variable index (needs a multiplexer)");
+                    yield place(resize(slice(c.var(ix.base()), c.bitOf(ix), 1), 1, w, false, ix.pos()), w, dest, delay);
+                }
+                case Range r when c.var(r.base()) != null -> {
+                    int[] lw = c.rangeOf(r);
+                    yield place(resize(slice(c.var(r.base()), lw[0], lw[1]), lw[1], w, false, r.pos()), w, dest, delay);
+                }
+                case Concat k -> place(resize(concat(k.items(), 1), c.type(k).width(), w, false, k.pos()), w, dest, delay);
+                case Repl r -> place(resize(concat(r.body().items(), (int) c.constant(r.count()).asLong()), c.type(r).width(), w, false, r.pos()), w, dest, delay);
                 case Unary u when u.op().equals("~") -> {
                     if (u.operand() instanceof Binary b && Set.of("&", "|", "^").contains(b.op())) {
                         String op = switch (b.op()) { case "&" -> "NAND"; case "|" -> "NOR"; default -> "XNOR"; };
@@ -259,10 +389,8 @@ public final class HdlTranslator {
             return switch (e) {
                 case Binary b -> "operator '" + b.op() + "'";
                 case Unary u -> "operator '" + u.op() + "'";
-                case Index ix -> "a bit-select (the standard parts have no splitter)";
-                case Range r -> "a part-select (the standard parts have no splitter)";
-                case Concat k -> "a concatenation";
-                case Repl r -> "a replication";
+                case Index ix -> "a bit-select of a parameter";
+                case Range r -> "a part-select of a parameter";
                 case Cond k -> "the conditional operator (only 'c ? x : 'bz' tri-states are supported)";
                 case SysCall s -> "system function " + s.name();
                 default -> "this expression";
@@ -339,15 +467,15 @@ public final class HdlTranslator {
                 if (!seen.add(port.name)) throw err(pc.pos(), "port '" + port.name + "' is connected twice");
                 Expr e = pc.expr();
                 if (e == null) continue;
-                if (port.dir.equals("input")) {
-                    Type t = c.type(e);
-                    if (e instanceof Id id && !c.isConst(id)) checkWidth(id, port.width());
-                    n.to(port.name, gen(e, port.width(), Math.max(port.width(), t.width()), t.signed(), -1, 0));
-                } else {
-                    if (!(e instanceof Id id) || c.var(id) == null) throw cannot(e.pos(), "an output port connected to anything but a plain net");
+                if (port.dir.equals("input")) n.to(port.name, expr(e, port.width()));
+                else if (e instanceof Id id && c.var(id) != null && c.var(id).width() == port.width()) {
                     c.lvalue(id, false);
-                    checkWidth(id, port.width());
                     n.to(port.name, net(c.var(id)));
+                } else {
+                    int w = c.lvalue(e, false).width();
+                    int o = nets++;
+                    n.to(port.name, o);
+                    assign(e, resize(o, port.width(), w, false, e.pos()));
                 }
             }
         }
@@ -414,17 +542,10 @@ public final class HdlTranslator {
             for (Assign a : loads) {
                 Var q = c.var((Id) a.lhs());
                 if (!registers.add(q)) throw cannot(a.pos(), "a second register process writing '" + q.name + "'");
-                Type t = c.type(a.rhs());
-                int d = a.rhs() instanceof Id id && !c.isConst(id) ? widthChecked(id, q.width())
-                        : gen(a.rhs(), q.width(), Math.max(q.width(), t.width()), t.signed(), -1, 0);
+                int d = expr(a.rhs(), q.width());
                 node("ff", "DFF").to("D", d).to("CLK", clkNet).to("EN", enNet).to("RST", rstNet).to("Q", net(q)).part
                         .set("width", q.width()).set("edge", clock.edge().equals("negedge") ? "falling" : "rising").set("label", q.name);
             }
-        }
-
-        int widthChecked(Id id, int w) {
-            checkWidth(id, w);
-            return net(c.var(id));
         }
 
         Stmt unwrap(Stmt s) {

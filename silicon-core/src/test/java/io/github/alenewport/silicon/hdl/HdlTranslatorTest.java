@@ -10,7 +10,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 class HdlTranslatorTest {
-    // Scalar ports only: a vector bit-select would need a splitter, which the library lacks.
     static final String ADD3 = """
                 module add3(input a0, b0, a1, b1, a2, b2, cin, output s0, s1, s2, cout);
                   wire c1, c2;
@@ -94,16 +93,48 @@ class HdlTranslatorTest {
         roundTrip(BUS, "bus");
     }
 
+    static final String SELECTS = """
+                module sel(input [7:0] a, input [3:0] b, input c, input [0:3] d,
+                           output [7:0] y, output [3:0] z, output [11:0] w, output [7:0] r, output [1:0] p,
+                           output [5:0] q, output e, output [2:0] t, output [3:0] u);
+                  assign y = {a[3:0], a[7:4]};
+                  assign z = ~b;
+                  assign w = {b, a} ^ 12'h0f0;
+                  assign r = b;
+                  assign {p, q[5:2]} = {c, b[3], b};
+                  assign q[1:0] = {2{c}};
+                  assign e = d[0] & d[3];
+                  assign t = a;
+                  assign u[2] = c;
+                endmodule
+                """;
+
+    @Test
+    void selectsConcatenationsAndWidthChangesUseSplittersAndJoiners() {
+        Project p = roundTrip(SELECTS, "sel");
+        assertTrue(p.circuit("sel").parts().stream().anyMatch(x -> x.type().equals("SPLITTER")));
+        assertTrue(p.circuit("sel").parts().stream().anyMatch(x -> x.type().equals("JOINER")));
+    }
+
+    @Test
+    void vectorExamplesTranslateEquivalently() {
+        roundTrip(HdlExamplesTest.example("ripple_adder4"), "ripple_adder4");
+        // Unused padding inputs switch the checker to 400 random vectors, enough to fill all 8 bits.
+        roundTrip(HdlExamplesTest.example("shift_register") + """
+                module sr_padded(input clk, input en, input din, input [15:0] pad, output [7:0] q, output dout);
+                  shift_register #(8) s (clk, en, din, q, dout);
+                endmodule
+                """, "sr_padded", "clk");
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "counter4       | counter4       | operator '+'",
             "alu8           | alu8           | an always block",
             "mux            | mux2           | the conditional operator",
             "decoder        | decoder3to8    | the conditional operator",
-            "shift_register | shift_register | a concatenation",
             "traffic_light  | traffic_light  | a statement other than",
             "register_file  | register_file  | a statement other than",
-            "ripple_adder4  | ripple_adder4  | a bit-select (the standard parts have no splitter)",
             "half_adder     | tb_half_adder  | an initial block"})
     void unsupportedConstructsAreRejectedWithLocation(String file, String top, String construct) {
         HdlException e = assertThrows(HdlException.class, () -> HdlTranslator.translate(file + ".v", HdlExamplesTest.example(file), top));
@@ -114,9 +145,9 @@ class HdlTranslatorTest {
     @Test
     void widthChangesAndOtherShapesAreRejected() {
         String[][] cases = {
-                {"module m(input [3:0] a, output [7:0] y); assign y = ~a; endmodule", "'a' (4 bits) in a 8-bit context"},
-                {"module m(input [3:0] a, output y); assign y = a[0]; endmodule", "a bit-select"},
-                {"module m(input a, output [1:0] y); assign y[0] = a; endmodule", "an assignment to a bit-select"},
+                {"module m(input signed [3:0] a, output signed [7:0] y); assign y = ~a; endmodule", "sign extension"},
+                {"module m(input [3:0] a, input [1:0] i, output y); assign y = a[i]; endmodule", "a variable index"},
+                {"module m(input a, b, output [1:0] y); assign y[1:0] = {a, b}; assign y[0] = a; endmodule", "overlapping drivers"},
                 {"module m(inout a); endmodule", "inout port 'a'"},
                 {"module m(input c, input d, output reg q); always @(posedge c) q = d; endmodule", "a blocking assignment"},
                 {"module m(input c, r, d, output reg q); always @(posedge c or posedge r) if (r) q <= 1; else q <= d; endmodule", "a reset value other than 0"},

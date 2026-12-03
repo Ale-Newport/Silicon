@@ -141,14 +141,15 @@ The translator produces standard parts only, so it accepts exactly what those pa
 | `assign y = en ? x : 'bz;` | `TRISTATE` |
 | gate primitives | the matching gate, `NOT`, `BUFFER` or `TRISTATE` |
 | instances | `SUB` parts; one sheet per module and parameter set (`inv#W=4`) |
+| constant bit/part-selects, concatenations, replications, unsigned width changes (zero-extension, truncation); selects and concatenations on the left of `assign` and in output-port connections | zero-delay `SPLITTER` and `JOINER` parts; bits of a vector that nothing drives stay unconnected (Z) |
 | `always @(posedge clk) q <= d;`, optionally `if (en)`, optionally async reset to 0 via `posedge rst` + `if (rst)` or `negedge rst_n` + `if (!rst_n)` | `DFF` (rising or falling); unused `EN`/`RST` tied to constants |
 
 Rejected, with the construct and location: arithmetic, comparisons, shifts, `?:` other than the
-tri-state form, bit/part-selects and concatenations (the standard library has no splitter),
-width changes, other `always` shapes (`case`, `if/else` data paths, blocking assignments, reset
-values other than 0, a reset that does not reset every register it loads), `initial` blocks,
-`inout` ports, and variables not written by a register pattern. Sheets are limited to 2,000
-parts because schematic connectivity is quadratic in sheet size.
+tri-state form, bit-selects with a variable index, sign extension, overlapping partial drivers,
+selects as register targets, other `always` shapes (`case`, `if/else` data paths, blocking
+assignments, reset values other than 0, a reset that does not reset every register it loads),
+`initial` blocks, `inout` ports, and variables not written by a register pattern. Sheets are
+limited to 2,000 parts so translated circuits stay readable.
 
 Layout: parts go in columns by logic depth (inputs left, outputs right, feedback edges ignored),
 ordered by the barycentre of their drivers. Wiring is orthogonal: each pin has a lead to the
@@ -194,10 +195,9 @@ time-0 behaviour relies on the register starting at 0.
 
 ## Known gaps in shared code
 
-- An unwired `DFF` `EN` or `RST` pin gets its own floating net, reads Z, and makes the register
-  load only X, contrary to the `DFlipFlop` documentation ("unconnected EN means always enabled").
-  The translator ties those pins to constants and the exporter refuses undriven ones.
-- The schematic elaborator's connectivity is O(points × wires) per sheet, which caps translated
-  sheet size, and it does not expose its pin-to-net mapping, so the exporter repeats it.
+- The schematic elaborator does not expose its pin-to-net mapping, so the exporter repeats it.
+- The translator still ties unused `DFF` `EN`/`RST` pins to constants, and the exporter refuses
+  undriven ones, although the elaborator now leaves an unwired pin unconnected so the flip-flop's
+  defaults apply (always enabled, never reset).
 - The simulator has no separate non-blocking-assignment region or zero-delay timers, which is
   why deviations 1 to 3 exist.

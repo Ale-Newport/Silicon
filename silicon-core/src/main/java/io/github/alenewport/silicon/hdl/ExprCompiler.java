@@ -301,9 +301,7 @@ final class ExprCompiler {
         Var d = declared(ix.base());
         Ev base = baseOf(ix.base());
         if (isConst(ix.index())) {
-            long i = constInt(ix.index(), "bit index");
-            int p = d.position(i);
-            if (p < 0) throw err(ix.index().pos(), "bit index " + i + " is outside " + ix.base().name() + "[" + d.msb + ":" + d.lsb + "]");
+            int p = bitOf(ix);
             return sim -> base.eval(sim).bit(p);
         }
         Type it = type(ix.index());
@@ -316,8 +314,17 @@ final class ExprCompiler {
         };
     }
 
+    /** Storage position of a constant bit-select. */
+    int bitOf(Index ix) {
+        Var d = declared(ix.base());
+        long i = constInt(ix.index(), "bit index");
+        int p = d.position(i);
+        if (p < 0) throw err(ix.index().pos(), "bit index " + i + " is outside " + ix.base().name() + "[" + d.msb + ":" + d.lsb + "]");
+        return p;
+    }
+
     /** Storage {lo, width} of a constant part-select. */
-    private int[] rangeOf(Range r) {
+    int[] rangeOf(Range r) {
         Var d = declared(r.base());
         if (!isConst(r.msb()) || !isConst(r.lsb())) throw err(r.pos(), "part-select bounds must be constant");
         long m = constInt(r.msb(), "part-select bound"), l = constInt(r.lsb(), "part-select bound");
