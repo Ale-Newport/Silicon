@@ -224,7 +224,7 @@ final class Toolchain {
     /** Module names in declaration order (a light scan; the parser does the real checking). */
     static List<String> modules(String verilog) {
         List<String> out = new ArrayList<>();
-        Matcher m = MODULE.matcher(verilog.replaceAll("//[^\n]*|/\\*(?s:.*?)\\*/", ""));
+        Matcher m = MODULE.matcher(verilog.replaceAll("//[^\n]*|/\\*(?s:.*?)(?:\\*/|\\z)", ""));
         while (m.find()) out.add(m.group(1));
         return out;
     }
