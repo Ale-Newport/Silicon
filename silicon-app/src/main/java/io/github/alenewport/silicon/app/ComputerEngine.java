@@ -47,6 +47,10 @@ final class ComputerEngine implements AutoCloseable {
     static final long MAX_DISK_BYTES = 64L << 20;
     /** Characters of terminal output kept in a frame (the tail of the UART output). */
     static final int TERMINAL_CHARS = 64 * 1024;
+    /** UART output bytes rendered for the terminal: older output cannot reach the shown tail (short of heavy backspacing). */
+    static final int TERMINAL_BYTES = 4 * TERMINAL_CHARS;
+    /** While running, the terminal is re-rendered at most this often (about 10 Hz). */
+    private static final long TERMINAL_NANOS = 100_000_000;
     /** Guest cycles per 60 Hz frame at the computer's 10 MHz clock. */
     static final long REAL_TIME_SPEED = RiscvComputer.CLOCK_HZ / 60;
     private static final int RECENT = 12;
@@ -84,6 +88,7 @@ final class ComputerEngine implements AutoCloseable {
     private int[] lastPixels;
     private byte[] lastOutput;
     private String lastTerminal = "";
+    private long nextTerminal = System.nanoTime();
 
     ComputerEngine() {
         worker.scheduleAtFixedRate(this::tick, TICK_MS, TICK_MS, TimeUnit.MILLISECONDS);
@@ -247,11 +252,19 @@ final class ComputerEngine implements AutoCloseable {
     /**
      * Turns UART output into terminal text: printable ASCII, newlines and tabs are kept, backspace
      * removes the previous character on the line, {@code ESC [ 2 J} clears the screen and other escape
-     * sequences are dropped. Only the last {@link #TERMINAL_CHARS} characters (from a line start) are kept.
+     * sequences are dropped. Only the last {@link #TERMINAL_BYTES} bytes (from a line start) are read and
+     * the last {@link #TERMINAL_CHARS} characters (from a line start) are kept.
      */
     static String renderTerminal(byte[] out) {
+        int from = Math.max(0, out.length - TERMINAL_BYTES);
+        for (int i = from; i > 0 && i < out.length; i++) {
+            if (out[i - 1] == '\n') {
+                from = i;
+                break;
+            }
+        }
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < out.length; i++) {
+        for (int i = from; i < out.length; i++) {
             int c = out[i] & 0xFF;
             if (c == 0x1B) {
                 if (i + 1 < out.length && out[i + 1] == '[') {
@@ -292,6 +305,7 @@ final class ComputerEngine implements AutoCloseable {
         diskName = name;
         running = true;
         frontier = 0;
+        nextTerminal = System.nanoTime();
         serial.clear();
         lastX = lastY = -1;
         error = null;
@@ -363,10 +377,14 @@ final class ComputerEngine implements AutoCloseable {
         int[] px = computer.framebuffer().frame();
         if (lastPixels != null && Arrays.equals(px, lastPixels)) px = lastPixels;
         else lastPixels = px;
-        byte[] out = computer.machine().uart().output();
-        if (!Arrays.equals(out, lastOutput)) {
-            lastOutput = out;
-            lastTerminal = renderTerminal(out);
+        long now = System.nanoTime();
+        if (!running || now - nextTerminal >= 0) { // a paused or rewound point always shows exactly what the guest had
+            nextTerminal = now + TERMINAL_NANOS;
+            byte[] out = computer.machine().uart().output();
+            if (!Arrays.equals(out, lastOutput)) {
+                lastOutput = out;
+                lastTerminal = renderTerminal(out);
+            }
         }
         RiscvCpu cpu = computer.cpu();
         boolean paused = !running;
