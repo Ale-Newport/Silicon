@@ -76,16 +76,15 @@ public final class Elaborator {
                 continue;
             }
             String bad = t.validate(p);
-            List<Pin> ps = null;
-            if (bad == null) {
-                try {
-                    ps = t.pins(p);
-                } catch (IllegalArgumentException e) {
-                    bad = e.getMessage();
-                }
-            }
             if (bad != null) {
                 diag(path, p, bad);
+                continue;
+            }
+            List<Pin> ps;
+            try {
+                ps = t.pins(p);
+            } catch (IllegalArgumentException e) {
+                diag(path, p, e.getMessage());
                 continue;
             }
             types.put(p, t);

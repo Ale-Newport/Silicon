@@ -101,14 +101,15 @@ public final class BlockDevice implements Device {
         long addr = opBuffer & 0xFFFFFFFFL, len = (long) opCount * DiskImage.SECTOR_SIZE;
         Bus.Mapping m = bus.find(addr);
         if (m == null || !(m.device() instanceof Ram ram) || !m.contains(addr + len - 1)) return false;
-        int off = (int) (addr - m.base()), at = opSector * DiskImage.SECTOR_SIZE;
+        // len fits in an int: the whole transfer lies inside one RAM device.
+        int off = (int) (addr - m.base()), at = opSector * DiskImage.SECTOR_SIZE, n = (int) len;
         byte[] img = disk.raw();
         if (opCommand == CMD_WRITE) {
-            System.arraycopy(ram.data(), off, img, at, (int) len);
+            System.arraycopy(ram.data(), off, img, at, n);
             return true;
         }
         if (ram.isReadOnly()) return false;
-        for (int i = 0; i < len; i += DiskImage.SECTOR_SIZE) {
+        for (int i = 0; i < n; i += DiskImage.SECTOR_SIZE) {
             System.arraycopy(img, at + i, sectorBuf, 0, DiskImage.SECTOR_SIZE);
             ram.load(off + i, sectorBuf); // marks pages dirty for the debugger
         }

@@ -120,7 +120,7 @@ public final class CompiledSimulator {
                     if (p.input(0) != p.output(0)) throw new SimulationException(p + " must have the same net on its input and output");
                     if (p.output(0) != null) pull[p.output(0).id()] = p.pullsUp() ? 1 : -1;
                 }
-                case Probe p -> { }
+                case Probe _ -> { }
                 case Input i -> src.add(source(c, i.value()));
                 case Clock k -> {
                     if (clock == null || k.output(0) != clock)
@@ -128,11 +128,11 @@ public final class CompiledSimulator {
                     src.add(source(c, Value.ZERO));
                 }
                 case Constant k -> src.add(source(c, k.value()));
-                case Gate g -> cmb.add(new Node(c, Kind.GATE, null));
-                case Not x -> cmb.add(new Node(c, Kind.NOT, null));
-                case Buffer b -> cmb.add(new Node(c, Kind.BUFFER, null));
-                case TriState t -> cmb.add(new Node(c, Kind.TRISTATE, null));
-                case DFlipFlop f -> sq.add(new Node(c, Kind.DFF, null));
+                case Gate _ -> cmb.add(new Node(c, Kind.GATE, null));
+                case Not _ -> cmb.add(new Node(c, Kind.NOT, null));
+                case Buffer _ -> cmb.add(new Node(c, Kind.BUFFER, null));
+                case TriState _ -> cmb.add(new Node(c, Kind.TRISTATE, null));
+                case DFlipFlop _ -> sq.add(new Node(c, Kind.DFF, null));
                 case Splitter x -> cmb.add(new Node(c, Kind.SPLITTER, x));
                 case Joiner x -> cmb.add(new Node(c, Kind.JOINER, x));
                 case CycleModel m -> {

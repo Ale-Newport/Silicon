@@ -396,7 +396,7 @@ public final class RiscvCpu implements Cpu {
         if (f7 != 1 || (f3 != 0 && f3 < 4)) throw illegal(inst);
         if (f3 == 0) {
             cost += MUL_EXTRA;
-            return a * b;
+            return (long) (a * b); // MULW: 32-bit wrap-around, then sign-extend
         }
         cost += DIV_EXTRA;
         return switch (f3) {

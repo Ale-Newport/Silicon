@@ -92,7 +92,7 @@ public final class Plic implements Device {
     @Override
     public synchronized long read(long offset, int size) {
         int o = Mmio.reg(this, offset, size, false);
-        if (o < PENDING) return o >>> 2 <= MAX_SOURCE ? priority[o >>> 2] : 0;
+        if (o < PENDING) return o >= 0 && o >>> 2 <= MAX_SOURCE ? priority[o >>> 2] : 0;
         if (o == PENDING) return pending() & 0xFFFFFFFFL;
         if (o < CONTEXT_BASE) {
             int c = (o - ENABLE_BASE) / ENABLE_STRIDE;
