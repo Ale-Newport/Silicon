@@ -226,7 +226,7 @@ public final class Gpu implements Device {
             cycles += work;
             commands++;
         }
-        if (head == tail && credit > 0) credit = 0; // idle time is not banked
+        if (credit > 0) credit = 0; // time spent idle, stalled or halted on an error is not banked
     }
 
     private boolean ringValid() {

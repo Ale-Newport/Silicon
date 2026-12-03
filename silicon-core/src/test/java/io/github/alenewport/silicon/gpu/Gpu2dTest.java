@@ -143,8 +143,11 @@ class Gpu2dTest {
         d.gpu.tick(100);
         assertEquals(0, d.reg(RING_HEAD));
         assertEquals(0, d.reg(ERROR));
+        d.gpu.tick(1_000_000);
         d.upload(8, 8, 8);
         d.reg(RING_TAIL, 16);
+        d.gpu.tick(1);
+        assertTrue(d.gpu.isBusy(), "stalled time is not banked: SET_TARGET (5 cycles) still being paid for");
         d.gpu.tick(100);
         assertEquals(16, d.reg(RING_HEAD));
     }
