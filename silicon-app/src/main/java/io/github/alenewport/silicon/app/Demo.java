@@ -31,7 +31,7 @@ import javax.imageio.ImageIO;
  * where the scripted pointer is.
  */
 final class Demo {
-    static final List<String> SCRIPTS = List.of("gates", "full-adder", "counter", "computer", "perf-lab");
+    static final List<String> SCRIPTS = List.of("gates", "full-adder", "counter", "computer", "perf-lab", "code");
     static final int WIDTH = 1280, HEIGHT = 800, FPS = 15;
 
     private final MainWindow win;
@@ -75,6 +75,7 @@ final class Demo {
                 case "counter" -> counter();
                 case "computer" -> computer();
                 case "perf-lab" -> perfLab();
+                case "code" -> code();
                 default -> throw new IllegalArgumentException(script);
             }
             System.out.println("Wrote " + frameNo + " frames to " + out.toAbsolutePath());
@@ -193,6 +194,71 @@ final class Demo {
         });
         clickNode(win.runButton());
         hold(8);
+    }
+
+    private static final String FIB = """
+            // Prints Fibonacci numbers below 1000.
+            extern int putchar(int c);
+
+            void print_int(int n) {
+                if (n >= 10) print_int(n / 10);
+                putchar('0' + n % 10);
+            }
+
+            int main() {
+                int a = 0, b = 1;
+                while (a < 1000) {
+                    print_int(a);
+                    putchar(' ');
+                    int t = a + b;
+                    a = b;
+                    b = t;
+                }
+                putchar('\\n');
+                return a;
+            }
+            """;
+
+    /** The code workspace: a build error and the jump to it, the fix, a run with console output, then stepping in the CPU view. */
+    private void code() throws Exception {
+        fx(() -> {
+            win.newProject();
+            win.openUntitledCode("fib.sc", FIB.replace("int t = a + b;", "int t = a + c;"));
+            return null;
+        });
+        hold(1.2);
+        clickNode(toolButton("Build"));
+        hold(1.5);
+        fx(() -> {
+            win.buildView().getSelectionModel().select(0);
+            win.showDiag(win.buildView().getItems().getFirst());
+            return null;
+        });
+        hold(1.2);
+        fx(() -> {
+            CodeTab c = win.activeCode();
+            int at = c.text().indexOf("a + c");
+            c.area.replaceText(at, at + 5, "a + b");
+            return null;
+        });
+        hold(0.8);
+        clickNode(toolButton("Run"));
+        hold(2);
+        clickNode(toolButton("Debug"));
+        hold(1.2);
+        for (int i = 0; i < 8; i++) {
+            fx(() -> {
+                win.programs().step();
+                return null;
+            });
+            hold(0.35);
+        }
+        hold(1.5);
+    }
+
+    private javafx.scene.control.Button toolButton(String text) throws Exception {
+        return fx(() -> win.activeCode().tab.getContent().lookupAll(".button").stream()
+                .map(n -> (javafx.scene.control.Button) n).filter(b -> text.equals(b.getText())).findFirst().orElseThrow());
     }
 
     /** Boots SiliconOS in the Computer tab, runs hello and the GUI, then steps back in time. */
