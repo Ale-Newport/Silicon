@@ -15,7 +15,7 @@ public final class Joiner extends Part {
         if (fields.length < 1) throw new IllegalArgumentException("need at least one field");
         int sum = 0;
         for (int f : fields) {
-            if (f < 1) throw new IllegalArgumentException("field width must be >= 1: " + f);
+            if (f < 1 || f > Value.MAX_WIDTH) throw new IllegalArgumentException("field width must be 1.." + Value.MAX_WIDTH + ": " + f);
             sum += f;
         }
         if (sum > Value.MAX_WIDTH) throw new IllegalArgumentException("fields add up to " + sum + " bits, max " + Value.MAX_WIDTH);
