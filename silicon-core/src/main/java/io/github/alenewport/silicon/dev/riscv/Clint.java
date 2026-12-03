@@ -1,5 +1,6 @@
 package io.github.alenewport.silicon.dev.riscv;
 
+import io.github.alenewport.silicon.machine.Stateful;
 import io.github.alenewport.silicon.mem.Device;
 import io.github.alenewport.silicon.mem.MemoryAccessException;
 
@@ -8,7 +9,7 @@ import io.github.alenewport.silicon.mem.MemoryAccessException;
  * mtime at 0xBFF8. mtime advances by one per guest cycle. Registers accept aligned 4- or 8-byte
  * accesses (msip only 4); other offsets fault.
  */
-public final class Clint implements Device {
+public final class Clint implements Device, Stateful {
     public static final long SIZE = 0x1_0000, MSIP = 0x0, MTIMECMP = 0x4000, MTIME = 0xBFF8;
 
     /** An interrupt wire into the hart. */
@@ -81,6 +82,24 @@ public final class Clint implements Device {
             timerPending = pending;
             timerLine.set(pending);
         }
+    }
+
+    private record ClintState(boolean msip, boolean timerPending, long mtime, long mtimecmp) implements Stateful.State {
+        @Override public long bytesExcluding(State a, State b) { return 40; }
+    }
+
+    @Override public State saveState(State previous) { return new ClintState(msip, timerPending, mtime, mtimecmp); }
+
+    /** Restores the registers and drives both interrupt lines to the restored levels. */
+    @Override
+    public void restoreState(State state) {
+        ClintState s = Stateful.cast(state, ClintState.class);
+        msip = s.msip;
+        timerPending = s.timerPending;
+        mtime = s.mtime;
+        mtimecmp = s.mtimecmp;
+        softwareLine.set(msip);
+        timerLine.set(timerPending);
     }
 
     @Override

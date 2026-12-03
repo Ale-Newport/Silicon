@@ -8,6 +8,7 @@ import io.github.alenewport.silicon.dev.Mouse;
 import io.github.alenewport.silicon.dev.Plic;
 import io.github.alenewport.silicon.dev.Rtc;
 import io.github.alenewport.silicon.gpu.Gpu;
+import io.github.alenewport.silicon.machine.Stateful;
 
 /**
  * The complete Silicon reference computer: a {@link RiscvMachine} (hart, RAM, CLINT, UART,
@@ -27,6 +28,20 @@ public final class RiscvComputer {
     public static final int IRQ_UART = 1, IRQ_KEYBOARD = 2, IRQ_MOUSE = 3, IRQ_DISK = 4, IRQ_RTC = 5, IRQ_VSYNC = 6, IRQ_GPU = 7;
     /** Guest clock used by cycle-driven devices (RTC, vsync): 10 MHz. */
     public static final int CLOCK_HZ = 10_000_000;
+
+    /** Complete computer state: the machine plus every platform device, disk contents, VRAM and pixels included. */
+    public record Snapshot(RiscvMachine.Snapshot machine, Stateful.State plic, Stateful.State keyboard, Stateful.State mouse,
+                           Stateful.State disk, Stateful.State rtc, Stateful.State framebuffer, Stateful.State gpu) implements Stateful.State {
+        @Override
+        public long bytesExcluding(Stateful.State a, Stateful.State b) {
+            Snapshot x = Stateful.castOrNull(a, Snapshot.class), y = Stateful.castOrNull(b, Snapshot.class);
+            return machine.bytesExcluding(x == null ? null : x.machine, y == null ? null : y.machine)
+                    + plic.bytes() + keyboard.bytes() + mouse.bytes() + rtc.bytes()
+                    + disk.bytesExcluding(x == null ? null : x.disk, y == null ? null : y.disk)
+                    + framebuffer.bytesExcluding(x == null ? null : x.framebuffer, y == null ? null : y.framebuffer)
+                    + gpu.bytesExcluding(x == null ? null : x.gpu, y == null ? null : y.gpu);
+        }
+    }
 
     private final RiscvMachine machine;
     private final Plic plic = new Plic("plic");
@@ -68,6 +83,29 @@ public final class RiscvComputer {
     public Rtc rtc() { return rtc; }
     public Framebuffer framebuffer() { return framebuffer; }
     public Gpu gpu() { return gpu; }
+
+    public Snapshot snapshot() { return snapshot(null); }
+
+    /** Saves the complete state, sharing unchanged pages (RAM, disk, VRAM, pixels) with {@code previous}, which may be null. */
+    public Snapshot snapshot(Snapshot previous) {
+        boolean p = previous != null;
+        return new Snapshot(machine.snapshot(p ? previous.machine : null), plic.saveState(), keyboard.saveState(), mouse.saveState(),
+                disk.saveState(p ? previous.disk : null), rtc.saveState(), framebuffer.saveState(p ? previous.framebuffer : null),
+                gpu.saveState(p ? previous.gpu : null));
+    }
+
+    /** Restores a snapshot of this computer; interrupt line levels and the hart's pending bits come from the snapshot. */
+    public void restore(Snapshot s) {
+        plic.restoreState(s.plic);
+        keyboard.restoreState(s.keyboard);
+        mouse.restoreState(s.mouse);
+        disk.restoreState(s.disk);
+        rtc.restoreState(s.rtc);
+        framebuffer.restoreState(s.framebuffer);
+        gpu.restoreState(s.gpu);
+        plic.restoreState(s.plic); // device restores re-drove their lines; put back the exact saved levels
+        machine.restore(s.machine);
+    }
 
     public RiscvMachine.StopReason run(long maxSteps) {
         updateInterrupts();

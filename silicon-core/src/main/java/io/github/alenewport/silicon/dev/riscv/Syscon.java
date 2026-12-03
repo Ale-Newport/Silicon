@@ -1,5 +1,6 @@
 package io.github.alenewport.silicon.dev.riscv;
 
+import io.github.alenewport.silicon.machine.Stateful;
 import io.github.alenewport.silicon.mem.Device;
 import io.github.alenewport.silicon.mem.MemoryAccessException;
 
@@ -8,7 +9,7 @@ import io.github.alenewport.silicon.mem.MemoryAccessException;
  * {@code 0x5555} powers off with exit code 0, {@code 0x3333 | code << 16} powers off with
  * {@code code}. Other values are ignored. Reads return 0.
  */
-public final class Syscon implements Device {
+public final class Syscon implements Device, Stateful {
     public static final long SIZE = 0x1000;
     public static final int PASS = 0x5555, FAIL = 0x3333;
 
@@ -39,6 +40,20 @@ public final class Syscon implements Device {
         exitCode = kind == PASS ? 0 : v >>> 16;
         poweredOff = true;
         onPowerOff.run();
+    }
+
+    private record SysconState(boolean poweredOff, int exitCode) implements Stateful.State {
+        @Override public long bytesExcluding(State a, State b) { return 24; }
+    }
+
+    /** Power state and exit code; the CPU's halted flag is saved by the CPU. */
+    @Override public State saveState(State previous) { return new SysconState(poweredOff, exitCode); }
+
+    @Override
+    public void restoreState(State state) {
+        SysconState s = Stateful.cast(state, SysconState.class);
+        poweredOff = s.poweredOff;
+        exitCode = s.exitCode;
     }
 
     private static void check(long offset, int size, boolean write) {

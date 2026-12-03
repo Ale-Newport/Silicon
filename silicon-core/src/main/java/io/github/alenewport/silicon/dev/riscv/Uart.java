@@ -1,15 +1,18 @@
 package io.github.alenewport.silicon.dev.riscv;
 
+import io.github.alenewport.silicon.machine.PageSnapshot;
+import io.github.alenewport.silicon.machine.Stateful;
 import io.github.alenewport.silicon.mem.Device;
 import io.github.alenewport.silicon.mem.MemoryAccessException;
-import java.io.ByteArrayOutputStream;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.function.IntConsumer;
 
 /**
  * A 16550-compatible register subset, byte-wide registers at offsets 0-7. Transmission is
  * instantaneous (THR is always empty); received bytes come from the host via {@link #receive}.
- * Transmitted bytes go to an optional listener and to a bounded output buffer. No host I/O.
+ * Transmitted bytes go to an optional listener and to a bounded output buffer. No host I/O. The
+ * output buffer is machine state: snapshots save and restore it, the listener is not.
  *
  * <pre>
  * 0 RBR (read) / THR (write) / DLL when LCR.DLAB=1
@@ -18,7 +21,7 @@ import java.util.function.IntConsumer;
  * 3 LCR   4 MCR (bit4 loopback)   5 LSR (bit0 DR, bit5 THRE, bit6 TEMT)   6 MSR   7 SCR
  * </pre>
  */
-public final class Uart implements Device {
+public final class Uart implements Device, Stateful {
     public static final long SIZE = 8;
     public static final int RX_FIFO_SIZE = 16;
     public static final int DEFAULT_OUTPUT_LIMIT = 1 << 20;
@@ -27,7 +30,8 @@ public final class Uart implements Device {
     private static final int LSR_DR = 0x01, LSR_OE = 0x02, LSR_THRE = 0x20, LSR_TEMT = 0x40;
 
     private final ArrayDeque<Integer> rx = new ArrayDeque<>();
-    private final ByteArrayOutputStream out = new ByteArrayOutputStream();
+    private byte[] out = new byte[256];
+    private int outLen;
     private final int outputLimit;
     private IntConsumer transmitListener;
     private long droppedOutput;
@@ -55,10 +59,13 @@ public final class Uart implements Device {
 
     /** Returns and clears everything the guest transmitted (up to the output limit). */
     public byte[] takeOutput() {
-        byte[] b = out.toByteArray();
-        out.reset();
+        byte[] b = output();
+        outLen = 0;
         return b;
     }
+
+    /** A copy of the output buffer, leaving it in place. */
+    public byte[] output() { return Arrays.copyOf(out, outLen); }
 
     public long droppedOutput() { return droppedOutput; }
 
@@ -109,8 +116,41 @@ public final class Uart implements Device {
 
     private void transmit(int b) {
         if (transmitListener != null) transmitListener.accept(b);
-        if (out.size() < outputLimit) out.write(b);
-        else droppedOutput++;
+        if (outLen >= outputLimit) {
+            droppedOutput++;
+            return;
+        }
+        if (outLen == out.length) out = Arrays.copyOf(out, (int) Math.min(outputLimit, 2L * out.length));
+        out[outLen++] = (byte) b;
+    }
+
+    private record UartState(int[] rx, PageSnapshot out, long droppedOutput, int[] regs, boolean overrun) implements Stateful.State {
+        @Override public long bytesExcluding(State a, State b) {
+            return 96 + 4L * rx.length + out.bytesExcluding(outOf(a), outOf(b));
+        }
+    }
+
+    private static PageSnapshot outOf(State s) { return s instanceof UartState u ? u.out : null; }
+
+    @Override
+    public State saveState(State previous) {
+        int[] q = rx.stream().mapToInt(Integer::intValue).toArray();
+        return new UartState(q, PageSnapshot.of(out, outLen, outOf(previous), null), droppedOutput,
+                new int[] {ier, fcr, lcr, mcr, scr, dll, dlm}, overrun);
+    }
+
+    @Override
+    public void restoreState(State state) {
+        UartState s = Stateful.cast(state, UartState.class);
+        rx.clear();
+        for (int b : s.rx) rx.add(b);
+        if (out.length < s.out.length()) out = new byte[s.out.length()];
+        s.out.restoreInto(out);
+        outLen = s.out.length();
+        droppedOutput = s.droppedOutput;
+        int[] r = s.regs;
+        ier = r[0]; fcr = r[1]; lcr = r[2]; mcr = r[3]; scr = r[4]; dll = r[5]; dlm = r[6];
+        overrun = s.overrun;
     }
 
     private static void check(long offset, int size, boolean write) {
@@ -120,7 +160,7 @@ public final class Uart implements Device {
     @Override
     public void reset() {
         rx.clear();
-        out.reset();
+        outLen = 0;
         droppedOutput = 0;
         ier = fcr = lcr = mcr = scr = dll = dlm = 0;
         overrun = false;

@@ -1,5 +1,6 @@
 package io.github.alenewport.silicon.dev;
 
+import io.github.alenewport.silicon.machine.Stateful;
 import io.github.alenewport.silicon.mem.Device;
 
 /**
@@ -10,7 +11,7 @@ import io.github.alenewport.silicon.mem.Device;
  *
  * <p>Host methods are thread-safe so a UI thread may call them.
  */
-public final class Mouse implements Device {
+public final class Mouse implements Device, Stateful {
     public static final int STATUS = 0x00, X = 0x04, Y = 0x08, BUTTONS = 0x0C, EVENT = 0x10, CTRL = 0x14, COUNT = 0x18;
     public static final int STATUS_READY = 1, STATUS_OVERFLOW = 2;
     public static final int VALID = 0x8000_0000;
@@ -88,6 +89,24 @@ public final class Mouse implements Device {
     public synchronized void reset() {
         fifo.clear();
         ctrl = 0;
+        updateIrq();
+    }
+
+    private record MouseState(int[] fifo, int x, int y, int buttons, int ctrl) implements Stateful.State {
+        @Override public long bytesExcluding(State a, State b) { return 56 + 4L * fifo.length; }
+    }
+
+    /** FIFO, interrupt enable, and the position and buttons (which the guest can read, so they rewind too). */
+    @Override public synchronized State saveState(State previous) { return new MouseState(fifo.save(), x, y, buttons, ctrl); }
+
+    @Override
+    public synchronized void restoreState(State state) {
+        MouseState s = Stateful.cast(state, MouseState.class);
+        fifo.restore(s.fifo);
+        x = s.x;
+        y = s.y;
+        buttons = s.buttons;
+        ctrl = s.ctrl;
         updateIrq();
     }
 

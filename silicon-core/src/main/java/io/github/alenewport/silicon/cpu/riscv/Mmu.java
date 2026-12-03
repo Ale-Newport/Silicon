@@ -53,6 +53,23 @@ final class Mmu {
 
     void flush() { java.util.Arrays.fill(tagVpn, -1L); }
 
+    /** TLB contents, mode and counters; kept (not flushed) by snapshots so replay sees the same hits and stale entries. */
+    record Saved(long[] tagVpn, long[] physPage, byte[] pteFlags, byte[] leafLevel, boolean enabled, long rootPage, long hits, long misses) { }
+
+    Saved save() { return new Saved(tagVpn.clone(), physPage.clone(), pteFlags.clone(), leafLevel.clone(), enabled, rootPage, hits, misses); }
+
+    void restore(Saved s) {
+        if (s.tagVpn.length != tagVpn.length) throw new IllegalArgumentException("state is for a TLB of another size");
+        System.arraycopy(s.tagVpn, 0, tagVpn, 0, tagVpn.length);
+        System.arraycopy(s.physPage, 0, physPage, 0, physPage.length);
+        System.arraycopy(s.pteFlags, 0, pteFlags, 0, pteFlags.length);
+        System.arraycopy(s.leafLevel, 0, leafLevel, 0, leafLevel.length);
+        enabled = s.enabled;
+        rootPage = s.rootPage;
+        hits = s.hits;
+        misses = s.misses;
+    }
+
     void flush(long va) {
         long vpn = va >>> 12;
         for (int i = 0; i < tagVpn.length; i++) {

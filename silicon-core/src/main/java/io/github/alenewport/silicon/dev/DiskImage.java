@@ -11,9 +11,15 @@ public final class DiskImage {
     public static final int SECTOR_SIZE = 512;
     public static final int MAX_SECTORS = Integer.MAX_VALUE / SECTOR_SIZE;
 
+    private static final java.util.concurrent.atomic.AtomicLong VERSIONS = new java.util.concurrent.atomic.AtomicLong();
+
     private final byte[] data;
+    /** Changes (to a never reused value) on every write, so snapshots can skip comparing unchanged disks. */
+    long version = VERSIONS.incrementAndGet();
 
     private DiskImage(byte[] data) { this.data = data; }
+
+    void written() { version = VERSIONS.incrementAndGet(); }
 
     /** A zero-filled disk. */
     public static DiskImage blank(int sectors) {
@@ -45,6 +51,7 @@ public final class DiskImage {
     public void writeSector(int sector, byte[] bytes) {
         if (bytes.length > SECTOR_SIZE) throw new IllegalArgumentException("more than one sector of data");
         System.arraycopy(bytes, 0, data, offset(sector), bytes.length);
+        written();
     }
 
     /** Number of sectors containing at least one non-zero byte. */

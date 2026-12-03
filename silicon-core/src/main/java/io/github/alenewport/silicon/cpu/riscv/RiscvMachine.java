@@ -3,6 +3,7 @@ package io.github.alenewport.silicon.cpu.riscv;
 import io.github.alenewport.silicon.dev.riscv.Clint;
 import io.github.alenewport.silicon.dev.riscv.Syscon;
 import io.github.alenewport.silicon.dev.riscv.Uart;
+import io.github.alenewport.silicon.machine.Stateful;
 import io.github.alenewport.silicon.mem.Bus;
 import io.github.alenewport.silicon.mem.Ram;
 import java.util.HashSet;
@@ -24,6 +25,18 @@ public final class RiscvMachine {
     public static final long SYSCON_BASE = 0x0010_0000L, CLINT_BASE = 0x0200_0000L, UART_BASE = 0x1000_0000L, RAM_BASE = 0x8000_0000L;
 
     public enum StopReason { HALTED, BREAKPOINT, BUDGET_EXHAUSTED, WFI_IDLE }
+
+    /** Complete machine state: hart, RAM, CLINT, UART (including its output buffer) and syscon. */
+    public record Snapshot(Stateful.State cpu, Stateful.State ram, Stateful.State clint, Stateful.State uart, Stateful.State syscon)
+            implements Stateful.State {
+        @Override
+        public long bytesExcluding(Stateful.State a, Stateful.State b) {
+            Snapshot x = Stateful.castOrNull(a, Snapshot.class), y = Stateful.castOrNull(b, Snapshot.class);
+            return cpu.bytes() + clint.bytes() + syscon.bytes()
+                    + ram.bytesExcluding(x == null ? null : x.ram, y == null ? null : y.ram)
+                    + uart.bytesExcluding(x == null ? null : x.uart, y == null ? null : y.uart);
+        }
+    }
 
     private final Bus bus = new Bus();
     private final RiscvCpu cpu;
@@ -60,6 +73,27 @@ public final class RiscvMachine {
         bus.reset();
         ram.load(0, image);
         cpu.reset(RAM_BASE);
+    }
+
+    /** Saves the complete state; see {@link #snapshot(Snapshot)}. */
+    public Snapshot snapshot() { return snapshot(null); }
+
+    /**
+     * Saves the complete state, sharing unchanged memory pages with {@code previous} (an earlier
+     * snapshot of this machine, or null). Breakpoints, hooks and listeners are not state.
+     */
+    public Snapshot snapshot(Snapshot previous) {
+        return new Snapshot(cpu.saveState(previous == null ? null : previous.cpu), ram.saveState(previous == null ? null : previous.ram),
+                clint.saveState(), uart.saveState(previous == null ? null : previous.uart), syscon.saveState());
+    }
+
+    /** Restores a snapshot of this machine. Devices first, then the hart, whose interrupt-pending bits win. */
+    public void restore(Snapshot s) {
+        ram.restoreState(s.ram);
+        clint.restoreState(s.clint);
+        uart.restoreState(s.uart);
+        syscon.restoreState(s.syscon);
+        cpu.restoreState(s.cpu);
     }
 
     /** Called after every device tick, e.g. to route device interrupt lines to the hart. */

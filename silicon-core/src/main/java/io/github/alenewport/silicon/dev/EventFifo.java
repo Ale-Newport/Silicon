@@ -27,6 +27,20 @@ final class EventFifo {
 
     int count() { return count; }
 
+    /** Pending events oldest first, then the overflow flag as 1 or 0. */
+    int[] save() {
+        int[] s = new int[count + 1];
+        for (int i = 0; i < count; i++) s[i] = q[(head + i) % CAPACITY];
+        s[count] = overflow ? 1 : 0;
+        return s;
+    }
+
+    void restore(int[] s) {
+        clear();
+        for (int i = 0; i < s.length - 1; i++) push(s[i]);
+        overflow = s[s.length - 1] != 0;
+    }
+
     void clear() {
         head = count = 0;
         overflow = false;

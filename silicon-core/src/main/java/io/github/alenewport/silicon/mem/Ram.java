@@ -1,18 +1,26 @@
 package io.github.alenewport.silicon.mem;
 
+import io.github.alenewport.silicon.machine.PageSnapshot;
+import io.github.alenewport.silicon.machine.Stateful;
 import java.util.Arrays;
 
 /**
- * Byte-addressable RAM (or ROM when read-only) with 4 KiB page dirty tracking, used by the debugger
- * for incremental snapshots.
+ * Byte-addressable RAM (or ROM when read-only) with 4 KiB page dirty tracking, used for incremental
+ * snapshots: a state saved with the previously saved (or restored) state as {@code previous} copies
+ * only the pages written since. Saving and restoring consume the dirty set, so callers of
+ * {@link #takeDirtyPages} and snapshots should not be mixed.
  */
-public final class Ram implements Device {
+public final class Ram implements Device, Stateful {
+    private record RamState(PageSnapshot pages) implements Stateful.State {
+        @Override public long bytesExcluding(State a, State b) { return pages.bytesExcluding(pagesOf(a), pagesOf(b)); }
+    }
     public static final int PAGE_BITS = 12;
 
     private final String name;
     private final byte[] data;
     private final boolean readOnly;
     private final long[] dirty;
+    private RamState synced; // the dirty set holds the pages written since this state was saved or restored
 
     public Ram(String name, int size, boolean readOnly) {
         if (size <= 0) throw new IllegalArgumentException("RAM size must be positive");
@@ -64,6 +72,27 @@ public final class Ram implements Device {
         Arrays.fill(dirty, 0);
         return b;
     }
+
+    @Override
+    public State saveState(State previous) {
+        RamState prev = Stateful.castOrNull(previous, RamState.class);
+        java.util.BitSet written = takeDirtyPages();
+        // Dirty tracking is only relative to the last saved/restored state; otherwise compare page contents.
+        RamState s = new RamState(PageSnapshot.of(data, data.length, pagesOf(prev), prev != null && prev == synced ? written : null));
+        synced = s;
+        return s;
+    }
+
+    @Override
+    public void restoreState(State state) {
+        RamState s = Stateful.cast(state, RamState.class);
+        if (s.pages.length() != data.length) throw new IllegalArgumentException("state is for a RAM of another size");
+        s.pages.restoreInto(data);
+        Arrays.fill(dirty, 0);
+        synced = s;
+    }
+
+    private static PageSnapshot pagesOf(State s) { return s instanceof RamState r ? r.pages : null; }
 
     @Override
     public void reset() {

@@ -1,6 +1,8 @@
 package io.github.alenewport.silicon.dev;
 
+import io.github.alenewport.silicon.machine.PageSnapshot;
 import io.github.alenewport.silicon.mem.Bus;
+import io.github.alenewport.silicon.machine.Stateful;
 import io.github.alenewport.silicon.mem.Device;
 import io.github.alenewport.silicon.mem.Ram;
 
@@ -12,7 +14,7 @@ import io.github.alenewport.silicon.mem.Ram;
  * DMA only targets one RAM mapping on the bus and must lie entirely inside it. See
  * {@code docs/devices.md}.
  */
-public final class BlockDevice implements Device {
+public final class BlockDevice implements Device, Stateful {
     public static final int CAPACITY = 0x00, SECTOR = 0x04, COUNT = 0x08, BUFFER = 0x0C, COMMAND = 0x10,
             STATUS = 0x14, CTRL = 0x18, FLAGS = 0x1C;
     public static final int CMD_READ = 1, CMD_WRITE = 2;
@@ -106,6 +108,7 @@ public final class BlockDevice implements Device {
         byte[] img = disk.raw();
         if (opCommand == CMD_WRITE) {
             System.arraycopy(ram.data(), off, img, at, n);
+            disk.written();
             return true;
         }
         if (ram.isReadOnly()) return false;
@@ -122,6 +125,35 @@ public final class BlockDevice implements Device {
         sector = count = buffer = ctrl = 0;
         status = ST_IDLE;
         remaining = 0;
+        updateIrq();
+    }
+
+    private record DiskState(int[] regs, long remaining, long version, PageSnapshot contents) implements Stateful.State {
+        @Override public long bytesExcluding(State a, State b) { return 80 + contents.bytesExcluding(contentsOf(a), contentsOf(b)); }
+    }
+
+    private static PageSnapshot contentsOf(State s) { return s instanceof DiskState d ? d.contents : null; }
+
+    /** Registers, the in-flight command and the disk contents (pages unchanged since {@code previous} are shared). */
+    @Override
+    public State saveState(State previous) {
+        PageSnapshot prev = contentsOf(previous);
+        byte[] img = disk.raw();
+        boolean unchanged = previous instanceof DiskState d && d.version == disk.version;
+        return new DiskState(new int[] {sector, count, buffer, ctrl, status, opCommand, opSector, opCount, opBuffer}, remaining,
+                disk.version, unchanged ? prev : PageSnapshot.of(img, img.length, prev, null));
+    }
+
+    @Override
+    public void restoreState(State state) {
+        DiskState s = Stateful.cast(state, DiskState.class);
+        if (s.contents.length() != disk.raw().length) throw new IllegalArgumentException("state is for a disk of another size");
+        int[] r = s.regs;
+        sector = r[0]; count = r[1]; buffer = r[2]; ctrl = r[3]; status = r[4];
+        opCommand = r[5]; opSector = r[6]; opCount = r[7]; opBuffer = r[8];
+        remaining = s.remaining;
+        s.contents.restoreInto(disk.raw());
+        disk.version = s.version;
         updateIrq();
     }
 
