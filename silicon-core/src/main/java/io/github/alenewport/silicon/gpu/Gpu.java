@@ -75,7 +75,14 @@ public final class Gpu implements Device, Stateful {
     private int irqEnable, irqStatus, ringBase, ringSize, head, tail, fence, error, errorAt;
     private long credit;
     private long cycles, commands, pixels, triangles, invocations;
-    private long work; // cost of the command being executed
+    private long work; // cost of the command (or step of one) being executed
+    // A TRIANGLE or DRAW runs a triangle setup or a band of rows at a time while credit lasts, so one
+    // command cannot hold the host for long. inFlight is its length in ring bytes (0: none); drawAt
+    // and drawEnd are the next vertex and the end of a DRAW's vertex buffer (word indices); scan is
+    // the triangle being rasterized (null: none), scanY its next row, scanDepth whether it is depth tested.
+    private int inFlight, drawAt, drawEnd, scanY;
+    private boolean scanDepth;
+    private Raster scan;
     private final int[] args = new int[32];
 
     private int targetBase, targetW, targetH, depthAddr, texAddr, texW, texH;
@@ -119,7 +126,7 @@ public final class Gpu implements Device, Stateful {
     /** Live VRAM words, for host-side inspection and tools. */
     public int[] vram() { return vram; }
 
-    public boolean isBusy() { return head != tail || credit < 0; }
+    public boolean isBusy() { return head != tail || credit < 0 || inFlight != 0; }
     public int errorCode() { return error; }
 
     public Stats stats() { return new Stats(cycles, commands, pixels, triangles, invocations, cu.instructions, cu.faults); }
@@ -170,12 +177,13 @@ public final class Gpu implements Device, Stateful {
                     error = errorAt = 0;
                     head = tail;
                     credit = 0;
+                    cancel();
                 }
             }
             case IRQ_ENABLE -> irqEnable = v & (IRQ_FENCE | IRQ_ERROR);
             case IRQ_STATUS -> irqStatus &= ~v;
-            case RING_BASE -> { ringBase = v; head = tail = 0; }
-            case RING_SIZE -> { ringSize = v; head = tail = 0; }
+            case RING_BASE -> { ringBase = v; head = tail = 0; cancel(); }
+            case RING_SIZE -> { ringSize = v; head = tail = 0; cancel(); }
             case RING_TAIL -> tail = v;
             default -> { }
         }
@@ -193,14 +201,23 @@ public final class Gpu implements Device, Stateful {
         state = vpX = vpY = vpW = vpH = 0;
         matrices[0] = identity();
         matrices[1] = identity();
+        cancel();
         updateIrq();
+    }
+
+    /** Abandons the command in flight, if any. */
+    private void cancel() {
+        inFlight = drawAt = drawEnd = scanY = 0;
+        scanDepth = false;
+        scan = null;
     }
 
     private void updateIrq() { irq.set((irqStatus & irqEnable) != 0); }
 
     // ---- snapshots ----
 
-    private record GpuState(PageSnapshot vram, int[] regs, long[] counters, int[][] matrices, int[] consts, Shader fragmentShader)
+    private record GpuState(PageSnapshot vram, int[] regs, long[] counters, int[][] matrices, int[] consts, Shader fragmentShader,
+                            Raster scan)
             implements Stateful.State {
         @Override public long bytesExcluding(State a, State b) { return 400 + vram.bytesExcluding(vramOf(a), vramOf(b)); }
     }
@@ -209,15 +226,17 @@ public final class Gpu implements Device, Stateful {
 
     /**
      * VRAM (pages unchanged since {@code previous} are shared), registers, ring position, pending
-     * time credit, statistics and all render state. The framebuffer it presents to saves its own state.
+     * time credit, statistics, all render state and the progress of the command in flight. The
+     * framebuffer it presents to saves its own state.
      */
     @Override
     public State saveState(State previous) {
         int[] regs = {irqEnable, irqStatus, ringBase, ringSize, head, tail, fence, error, errorAt,
-                targetBase, targetW, targetH, depthAddr, texAddr, texW, texH, state, vpX, vpY, vpW, vpH};
+                targetBase, targetW, targetH, depthAddr, texAddr, texW, texH, state, vpX, vpY, vpW, vpH,
+                inFlight, drawAt, drawEnd, scanY, scanDepth ? 1 : 0};
         long[] counters = {credit, cycles, commands, pixels, triangles, invocations, cu.instructions, cu.faults};
         return new GpuState(PageSnapshot.of(vram, vram.length, vramOf(previous), null), regs, counters,
-                new int[][] {matrices[0].clone(), matrices[1].clone()}, consts.clone(), fragmentShader);
+                new int[][] {matrices[0].clone(), matrices[1].clone()}, consts.clone(), fragmentShader, scan);
     }
 
     @Override
@@ -229,6 +248,8 @@ public final class Gpu implements Device, Stateful {
         irqEnable = r[0]; irqStatus = r[1]; ringBase = r[2]; ringSize = r[3]; head = r[4]; tail = r[5]; fence = r[6]; error = r[7];
         errorAt = r[8]; targetBase = r[9]; targetW = r[10]; targetH = r[11]; depthAddr = r[12]; texAddr = r[13]; texW = r[14];
         texH = r[15]; state = r[16]; vpX = r[17]; vpY = r[18]; vpW = r[19]; vpH = r[20];
+        inFlight = r[21]; drawAt = r[22]; drawEnd = r[23]; scanY = r[24]; scanDepth = r[25] != 0;
+        scan = s.scan; // immutable
         long[] c = s.counters;
         credit = c[0]; cycles = c[1]; commands = c[2]; pixels = c[3]; triangles = c[4]; invocations = c[5];
         cu.instructions = c[6]; cu.faults = c[7];
@@ -241,33 +262,50 @@ public final class Gpu implements Device, Stateful {
 
     // ---- command processor ----
 
+    /**
+     * A command starts while credit is positive. A TRIANGLE or DRAW then continues a step at a time
+     * while credit is not negative, so it is paid off exactly when it would be had it run whole at
+     * its start, with the same cycles, counters and image.
+     */
     @Override
     public void tick(long guestCycles) {
         credit += guestCycles;
-        while (credit > 0 && error == 0 && head != tail) {
-            if (!ringValid()) {
-                fail(ERR_RING);
-                break;
+        while (error == 0 && (inFlight != 0 ? credit >= 0 : credit > 0 && head != tail)) {
+            boolean resume = inFlight != 0;
+            int op = 0;
+            work = 0;
+            if (!resume) {
+                if (!ringValid()) {
+                    fail(ERR_RING);
+                    break;
+                }
+                int avail = Math.floorMod(tail - head, ringSize);
+                int header = ringWord(0), argc = header >>> 16;
+                op = header & 0xFF;
+                if (op >= ARGC.length || ARGC[op] != argc) {
+                    fail(ERR_COMMAND);
+                    break;
+                }
+                if (avail < 4 * (1 + argc)) break; // guest has not published the whole command yet
+                for (int i = 0; i < argc; i++) args[i] = ringWord(1 + i);
+                work = 2 + argc;
+                inFlight = 4 * (1 + argc);
             }
-            int avail = Math.floorMod(tail - head, ringSize);
-            int header = ringWord(0), op = header & 0xFF, argc = header >>> 16;
-            if (op >= ARGC.length || ARGC[op] != argc) {
-                fail(ERR_COMMAND);
-                break;
-            }
-            if (avail < 4 * (1 + argc)) break; // guest has not published the whole command yet
-            for (int i = 0; i < argc; i++) args[i] = ringWord(1 + i);
-            work = 2 + argc;
             try {
-                execute(op);
+                if (resume) step();
+                else execute(op);
             } catch (GpuError e) {
                 fail(e.code);
+                cancel();
                 break;
             }
-            head = (head + 4 * (1 + argc)) % ringSize;
             credit -= work;
             cycles += work;
-            commands++;
+            if (scan == null && drawAt == drawEnd) { // command complete
+                head = (head + inFlight) % ringSize;
+                inFlight = 0;
+                commands++;
+            }
         }
         if (credit > 0) credit = 0; // time spent idle, stalled or halted on an error is not banked
     }
@@ -327,7 +365,7 @@ public final class Gpu implements Device, Stateful {
                 Raster.Vertex v0 = new Raster.Vertex(coord(a[0]) * 16L, coord(a[1]) * 16L, 0, a[2], 0, 0);
                 Raster.Vertex v1 = new Raster.Vertex(coord(a[3]) * 16L, coord(a[4]) * 16L, 0, a[5], 0, 0);
                 Raster.Vertex v2 = new Raster.Vertex(coord(a[6]) * 16L, coord(a[7]) * 16L, 0, a[8], 0, 0);
-                rasterize(Raster.setup(v0, v1, v2, targetW, targetH, false, (state & STATE_FLAT) != 0), false);
+                beginScan(Raster.setup(v0, v1, v2, targetW, targetH, false, (state & STATE_FLAT) != 0), false);
             }
             case OP_SET_STATE -> state = a[0] & (STATE_DEPTH | STATE_CULL_BACK | STATE_FLAT);
             case OP_SET_MATRIX -> {
@@ -445,24 +483,35 @@ public final class Gpu implements Device, Stateful {
         return m;
     }
 
-    /** Draws a triangle list: transform, perspective divide, viewport, cull, rasterize, depth test. */
+    /**
+     * Validates a triangle list and starts it; {@link #step} then transforms, perspective divides,
+     * viewport maps, culls, rasterizes and depth tests it a triangle or a band of rows at a time.
+     */
     private void draw(int addr, int count) {
         targetW();
         long a = addr & 0xFFFFFFFFL;
         if (count < 0 || count % 3 != 0) throw new GpuError(ERR_ARGUMENT, "vertex count");
         if (a % 4 != 0 || a + 4L * VERTEX_WORDS * count > 4L * vram.length) throw new GpuError(ERR_ADDRESS, "vertex buffer outside VRAM");
         if ((state & STATE_DEPTH) != 0) depthBase();
-        int[] m = multiply(matrices[MATRIX_PROJECTION], matrices[MATRIX_MODELVIEW]);
-        int base = (int) (a >>> 2);
-        Raster.Vertex[] v = new Raster.Vertex[3];
-        for (int t = 0; t < count; t += 3) {
-            boolean visible = true;
-            for (int k = 0; k < 3; k++) visible &= (v[k] = transform(m, base + (t + k) * VERTEX_WORDS)) != null;
-            work += 3 * VERTEX_COST + TRIANGLE_COST;
-            if (visible)
-                rasterize(Raster.setup(v[0], v[1], v[2], targetW, targetH, (state & STATE_CULL_BACK) != 0, (state & STATE_FLAT) != 0),
-                        (state & STATE_DEPTH) != 0);
+        drawAt = (int) (a >>> 2);
+        drawEnd = drawAt + VERTEX_WORDS * count;
+    }
+
+    /** Runs the next piece of the command in flight: a band of the current triangle, or the next DRAW triangle's setup. */
+    private void step() {
+        if (scan != null) {
+            scanBand();
+            return;
         }
+        int[] m = multiply(matrices[MATRIX_PROJECTION], matrices[MATRIX_MODELVIEW]);
+        Raster.Vertex[] v = new Raster.Vertex[3];
+        boolean visible = true;
+        for (int k = 0; k < 3; k++) visible &= (v[k] = transform(m, drawAt + k * VERTEX_WORDS)) != null;
+        drawAt += 3 * VERTEX_WORDS;
+        work += 3 * VERTEX_COST + TRIANGLE_COST;
+        if (visible)
+            beginScan(Raster.setup(v[0], v[1], v[2], targetW, targetH, (state & STATE_CULL_BACK) != 0, (state & STATE_FLAT) != 0),
+                    (state & STATE_DEPTH) != 0);
     }
 
     /** Row-major 16.16 product p x q; entries saturate to the int range. */
@@ -492,50 +541,60 @@ public final class Gpu implements Device, Stateful {
         return new Raster.Vertex(sx, sy, (int) nz, vram[i + 3], vram[i + 4], vram[i + 5]);
     }
 
-    /**
-     * Scans a prepared triangle band by band. Per band: early depth test against the depth buffer,
-     * fragment shader (if bound) on the compute units, then depth and colour writes in raster order.
-     */
-    private void rasterize(Raster r, boolean depthTest) {
+    /** Makes a prepared triangle (null if culled or empty) the one {@link #scanBand} rasterizes. */
+    private void beginScan(Raster r, boolean depthTest) {
         if (r == null) return;
         triangles++;
-        int tw = targetW, db = depthTest ? depthBase() : 0;
+        if (r.minY > r.maxY) return;
+        scan = r;
+        scanY = r.minY;
+        scanDepth = depthTest;
+    }
+
+    /**
+     * Scans the current triangle's next band of rows: early depth test against the depth buffer,
+     * fragment shader (if bound) on the compute units, then depth and colour writes in raster order.
+     */
+    private void scanBand() {
+        Raster r = scan;
+        boolean depthTest = scanDepth;
+        int tw = targetW, db = depthTest ? depthBase() : 0, y0 = scanY;
         Shader.Env env = fragmentShader == null ? null : env(false);
-        for (int y0 = r.minY; y0 <= r.maxY; y0 += BAND) {
-            Raster.Fragments f = frags;
-            r.scan(y0, Math.min(r.maxY, y0 + BAND - 1), f);
-            work += f.count;
-            if (depthTest) {
-                int n = 0;
-                for (int i = 0; i < f.count; i++)
-                    if (f.z[i] < vram[db + f.y[i] * tw + f.x[i]]) f.move(i, n++);
-                f.count = n;
-            }
-            if (killed.length < f.count) killed = new boolean[f.x.length];
-            if (env != null) {
-                Shader s = fragmentShader;
-                boolean[] k = killed;
-                work += cu.run(f.count, (i, lane) -> {
-                    int[] reg = lane.r;
-                    reg[0] = f.x[i];
-                    reg[1] = f.y[i];
-                    reg[2] = f.color[i];
-                    reg[3] = f.u[i];
-                    reg[4] = f.v[i];
-                    reg[5] = f.z[i];
-                    s.run(lane, env);
-                    f.color[i] = reg[2];
-                    k[i] = lane.killed;
-                }, vram);
-                invocations += f.count;
-            }
-            for (int i = 0; i < f.count; i++) {
-                if (env != null && killed[i]) continue;
-                int p = f.y[i] * tw + f.x[i];
-                if (depthTest) vram[db + p] = f.z[i];
-                vram[targetBase + p] = f.color[i];
-                pixels++;
-            }
+        scanY += BAND;
+        if (scanY > r.maxY) scan = null;
+        Raster.Fragments f = frags;
+        r.scan(y0, Math.min(r.maxY, y0 + BAND - 1), f);
+        work += f.count;
+        if (depthTest) {
+            int n = 0;
+            for (int i = 0; i < f.count; i++)
+                if (f.z[i] < vram[db + f.y[i] * tw + f.x[i]]) f.move(i, n++);
+            f.count = n;
+        }
+        if (killed.length < f.count) killed = new boolean[f.x.length];
+        if (env != null) {
+            Shader s = fragmentShader;
+            boolean[] k = killed;
+            work += cu.run(f.count, (i, lane) -> {
+                int[] reg = lane.r;
+                reg[0] = f.x[i];
+                reg[1] = f.y[i];
+                reg[2] = f.color[i];
+                reg[3] = f.u[i];
+                reg[4] = f.v[i];
+                reg[5] = f.z[i];
+                s.run(lane, env);
+                f.color[i] = reg[2];
+                k[i] = lane.killed;
+            }, vram);
+            invocations += f.count;
+        }
+        for (int i = 0; i < f.count; i++) {
+            if (env != null && killed[i]) continue;
+            int p = f.y[i] * tw + f.x[i];
+            if (depthTest) vram[db + p] = f.z[i];
+            vram[targetBase + p] = f.color[i];
+            pixels++;
         }
     }
 
