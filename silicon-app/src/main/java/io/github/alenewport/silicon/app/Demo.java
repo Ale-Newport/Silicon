@@ -31,7 +31,7 @@ import javax.imageio.ImageIO;
  * where the scripted pointer is.
  */
 final class Demo {
-    static final List<String> SCRIPTS = List.of("gates", "full-adder", "counter", "computer", "perf-lab", "code");
+    static final List<String> SCRIPTS = List.of("gates", "full-adder", "counter", "computer", "perf-lab", "code", "learn");
     static final int WIDTH = 1280, HEIGHT = 800, FPS = 15;
 
     private final MainWindow win;
@@ -76,6 +76,7 @@ final class Demo {
                 case "computer" -> computer();
                 case "perf-lab" -> perfLab();
                 case "code" -> code();
+                case "learn" -> learn();
                 default -> throw new IllegalArgumentException(script);
             }
             System.out.println("Wrote " + frameNo + " frames to " + out.toAbsolutePath());
@@ -254,6 +255,35 @@ final class Demo {
             hold(0.35);
         }
         hold(1.5);
+    }
+
+    /** The learning path: open it from the welcome page, start a challenge, check it, open the solution and pass. */
+    private void learn() throws Exception {
+        fx(() -> {
+            win.showWelcome(true);
+            return null;
+        });
+        hold(1.5);
+        clickNode(fx(() -> button(win.welcome(), "Start Learning")));
+        hold(0.6);
+        fx(() -> {
+            win.learn().select(Challenges.byId("half-adder"));
+            return null;
+        });
+        hold(1);
+        clickNode(fx(() -> button(win.learn(), "Start")));
+        hold(1);
+        clickNode(fx(() -> button(win.learn(), "Check")));
+        hold(1.5);
+        clickNode(fx(() -> button(win.learn(), "Show Solution")));
+        hold(1);
+        clickNode(fx(() -> button(win.learn(), "Check")));
+        hold(2);
+    }
+
+    private static javafx.scene.control.Button button(Node parent, String text) {
+        return parent.lookupAll(".button").stream().map(n -> (javafx.scene.control.Button) n)
+                .filter(b -> text.equals(b.getText())).findFirst().orElseThrow();
     }
 
     private javafx.scene.control.Button toolButton(String text) throws Exception {
