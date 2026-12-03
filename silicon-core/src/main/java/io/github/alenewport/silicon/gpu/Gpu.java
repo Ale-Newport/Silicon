@@ -32,14 +32,24 @@ public final class Gpu implements Device {
 
     public static final int OP_NOP = 0x00, OP_FENCE = 0x01, OP_SET_TARGET = 0x02, OP_SET_DEPTH = 0x03, OP_CLEAR = 0x04,
             OP_CLEAR_DEPTH = 0x05, OP_PIXEL = 0x06, OP_LINE = 0x07, OP_RECT = 0x08, OP_FILL_RECT = 0x09,
-            OP_SET_TEXTURE = 0x0A, OP_BLIT = 0x0B, OP_PRESENT = 0x0C;
-    /** Argument count of each opcode; -1 marks unassigned opcodes. */
-    private static final int[] ARGC = {0, 1, 3, 1, 1, 1, 3, 5, 5, 5, 3, 7, 1};
+            OP_SET_TEXTURE = 0x0A, OP_BLIT = 0x0B, OP_PRESENT = 0x0C, OP_TRIANGLE = 0x0D, OP_SET_STATE = 0x0E,
+            OP_SET_MATRIX = 0x0F, OP_SET_VIEWPORT = 0x10, OP_DRAW = 0x11;
+    /** Argument count of each opcode, indexed by opcode. */
+    private static final int[] ARGC = {0, 1, 3, 1, 1, 1, 3, 5, 5, 5, 3, 7, 1, 9, 1, 17, 4, 2};
 
     public static final int MAX_DIM = 4096;
     /** Line and 2D triangle coordinates must lie in [-COORD_LIMIT, COORD_LIMIT]. */
     public static final int COORD_LIMIT = 32768;
     public static final int BLIT_TRANSPARENT = 1;
+    public static final int STATE_DEPTH = 1, STATE_CULL_BACK = 2, STATE_FLAT = 4;
+    public static final int MATRIX_PROJECTION = 0, MATRIX_MODELVIEW = 1;
+    /** Words per vertex in a DRAW vertex buffer: x, y, z (16.16), colour (ARGB), u, v (16.16). */
+    public static final int VERTEX_WORDS = 6;
+    /** Cost model, in GPU cycles. */
+    public static final int VERTEX_COST = 20, TRIANGLE_COST = 16;
+    /** Triangles with any vertex outside |x|,|y| &lt;= GUARD_BAND (NDC, 16.16) are dropped rather than clipped. */
+    public static final int GUARD_BAND = 16 << 16;
+    private static final int ONE = 1 << 16;
 
     public record Stats(long cycles, long commands, long pixels, long triangles, long invocations, long instructions, long faults) { }
 
@@ -64,6 +74,9 @@ public final class Gpu implements Device {
     private final int[] args = new int[32];
 
     private int targetBase, targetW, targetH, depthAddr, texAddr, texW, texH;
+    private int state, vpX, vpY, vpW, vpH;
+    private final int[][] matrices = {identity(), identity()};
+    private final Raster.Fragments frags = new Raster.Fragments();
 
     /**
      * @param vramBytes   VRAM size, a multiple of 4 up to 256 MiB
@@ -153,6 +166,9 @@ public final class Gpu implements Device {
         irqEnable = irqStatus = ringBase = ringSize = head = tail = fence = error = errorAt = 0;
         credit = cycles = commands = pixels = triangles = invocations = instructions = faults = 0;
         targetBase = targetW = targetH = depthAddr = texAddr = texW = texH = 0;
+        state = vpX = vpY = vpW = vpH = 0;
+        matrices[0] = identity();
+        matrices[1] = identity();
         updateIrq();
     }
 
@@ -216,8 +232,9 @@ public final class Gpu implements Device {
             }
             case OP_SET_TARGET -> {
                 targetBase = surface(a[0], a[1], a[2]);
-                targetW = a[1];
-                targetH = a[2];
+                targetW = vpW = a[1];
+                targetH = vpH = a[2];
+                vpX = vpY = 0;
             }
             case OP_SET_DEPTH -> depthAddr = a[0];
             case OP_CLEAR -> fill(0, 0, targetW(), targetH, a[0]);
@@ -238,6 +255,27 @@ public final class Gpu implements Device {
             }
             case OP_BLIT -> blit(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
             case OP_PRESENT -> present(a[0]);
+            case OP_TRIANGLE -> {
+                targetW();
+                work += TRIANGLE_COST;
+                Raster.Vertex v0 = new Raster.Vertex(coord(a[0]) * 16L, coord(a[1]) * 16L, 0, a[2], 0, 0);
+                Raster.Vertex v1 = new Raster.Vertex(coord(a[3]) * 16L, coord(a[4]) * 16L, 0, a[5], 0, 0);
+                Raster.Vertex v2 = new Raster.Vertex(coord(a[6]) * 16L, coord(a[7]) * 16L, 0, a[8], 0, 0);
+                rasterize(Raster.setup(v0, v1, v2, targetW, targetH, false, (state & STATE_FLAT) != 0), false);
+            }
+            case OP_SET_STATE -> state = a[0] & (STATE_DEPTH | STATE_CULL_BACK | STATE_FLAT);
+            case OP_SET_MATRIX -> {
+                if (a[0] != MATRIX_PROJECTION && a[0] != MATRIX_MODELVIEW) throw new GpuError(ERR_ARGUMENT, "matrix slot");
+                matrices[a[0]] = Arrays.copyOfRange(a, 1, 17);
+            }
+            case OP_SET_VIEWPORT -> {
+                if (a[2] < 1 || a[3] < 1 || a[2] > MAX_DIM || a[3] > MAX_DIM) throw new GpuError(ERR_ARGUMENT, "viewport size");
+                vpX = coord(a[0]);
+                vpY = coord(a[1]);
+                vpW = a[2];
+                vpH = a[3];
+            }
+            case OP_DRAW -> draw(a[0], a[1]);
             default -> throw new GpuError(ERR_COMMAND, "opcode " + op);
         }
     }
@@ -328,6 +366,83 @@ public final class Gpu implements Device {
                 pixels++;
             }
     }
+
+    private static int[] identity() {
+        int[] m = new int[16];
+        m[0] = m[5] = m[10] = m[15] = ONE;
+        return m;
+    }
+
+    /** Draws a triangle list: transform, perspective divide, viewport, cull, rasterize, depth test. */
+    private void draw(int addr, int count) {
+        targetW();
+        long a = addr & 0xFFFFFFFFL;
+        if (count < 0 || count % 3 != 0) throw new GpuError(ERR_ARGUMENT, "vertex count");
+        if (a % 4 != 0 || a + 4L * VERTEX_WORDS * count > 4L * vram.length) throw new GpuError(ERR_ADDRESS, "vertex buffer outside VRAM");
+        if ((state & STATE_DEPTH) != 0) depthBase();
+        int[] m = multiply(matrices[MATRIX_PROJECTION], matrices[MATRIX_MODELVIEW]);
+        int base = (int) (a >>> 2);
+        Raster.Vertex[] v = new Raster.Vertex[3];
+        for (int t = 0; t < count; t += 3) {
+            boolean visible = true;
+            for (int k = 0; k < 3; k++) visible &= (v[k] = transform(m, base + (t + k) * VERTEX_WORDS)) != null;
+            work += 3 * VERTEX_COST + TRIANGLE_COST;
+            if (visible)
+                rasterize(Raster.setup(v[0], v[1], v[2], targetW, targetH, (state & STATE_CULL_BACK) != 0, (state & STATE_FLAT) != 0),
+                        (state & STATE_DEPTH) != 0);
+        }
+    }
+
+    /** Row-major 16.16 product p x q; entries saturate to the int range. */
+    static int[] multiply(int[] p, int[] q) {
+        int[] r = new int[16];
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 4; j++) {
+                long s = 0;
+                for (int k = 0; k < 4; k++) s += (long) p[4 * i + k] * q[4 * k + j] >> 16;
+                r[4 * i + j] = Math.clamp(s, Integer.MIN_VALUE, Integer.MAX_VALUE);
+            }
+        return r;
+    }
+
+    /** Transforms the vertex at word {@code i} to screen space, or returns null if it must be dropped. */
+    private Raster.Vertex transform(int[] m, int i) {
+        long[] c = new long[4];
+        for (int r = 0; r < 4; r++)
+            c[r] = ((long) m[4 * r] * vram[i] >> 16) + ((long) m[4 * r + 1] * vram[i + 1] >> 16)
+                    + ((long) m[4 * r + 2] * vram[i + 2] >> 16) + m[4 * r + 3];
+        long w = c[3];
+        if (w < 256 || w > Integer.MAX_VALUE) return null; // behind the eye or degenerate: no clipping, see docs
+        for (int r = 0; r < 3; r++) if (Math.abs(c[r]) > Integer.MAX_VALUE) return null;
+        long nx = (c[0] << 16) / w, ny = (c[1] << 16) / w, nz = (c[2] << 16) / w;
+        if (Math.abs(nx) > GUARD_BAND || Math.abs(ny) > GUARD_BAND || Math.abs(nz) > ONE) return null;
+        long sx = vpX * 16L + ((nx + ONE) * vpW * 16 >> 17), sy = vpY * 16L + ((ONE - ny) * vpH * 16 >> 17);
+        return new Raster.Vertex(sx, sy, (int) nz, vram[i + 3], vram[i + 4], vram[i + 5]);
+    }
+
+    /** Scans a prepared triangle band by band and writes its fragments. */
+    private void rasterize(Raster r, boolean depthTest) {
+        if (r == null) return;
+        triangles++;
+        int tw = targetW, db = depthTest ? depthBase() : 0;
+        for (int y0 = r.minY; y0 <= r.maxY; y0 += BAND) {
+            r.scan(y0, Math.min(r.maxY, y0 + BAND - 1), frags);
+            Raster.Fragments f = frags;
+            work += f.count;
+            for (int i = 0; i < f.count; i++) {
+                int p = f.y[i] * tw + f.x[i];
+                if (depthTest) {
+                    if (f.z[i] >= vram[db + p]) continue;
+                    vram[db + p] = f.z[i];
+                }
+                vram[targetBase + p] = f.color[i];
+                pixels++;
+            }
+        }
+    }
+
+    /** Rows rasterized per scan; bounds fragment memory to BAND x MAX_DIM. */
+    private static final int BAND = 64;
 
     /** Copies the render target (clipped to the display) into a framebuffer page. */
     private void present(int page) {
