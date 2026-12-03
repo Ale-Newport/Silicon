@@ -7,6 +7,7 @@ import io.github.alenewport.silicon.perf.lab.LabConfig;
 import io.github.alenewport.silicon.perf.lab.Table;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -58,6 +59,18 @@ class LabEngineTest {
 
         lab.run(workload("fib"), LabConfig.DEFAULT, 0);
         assertEquals(2, done().guest().rows().size(), "runs with the same columns accumulate");
+    }
+
+    @Test
+    void singleRunsRecordTheirConfiguration() {
+        lab.run(workload("fib"), LabConfig.DEFAULT, 0);
+        lab.run(workload("fib"), LabConfig.DEFAULT.withMemory(LabConfig.DEFAULT.memory().withMemoryLatency(400)), 0);
+        Table t = done().guest();
+        assertEquals(2, t.rows().size());
+        assertEquals(List.of("workload", "config", "model"), t.columns().subList(0, 3));
+        assertEquals("in-order, mul 3 div 20, two-bit 512, BTB 64, L1 16K 4-way 64B lines, L2 256K 8-way, memory 100, TLB 32", t.get(0, "config"));
+        assertTrue(((String) t.get(1, "config")).contains("memory 400"), (String) t.get(1, "config"));
+        assertTrue(t.toCsv().lines().skip(1).allMatch(l -> l.startsWith("fib,\"in-order,")), t.toCsv());
     }
 
     @Test
