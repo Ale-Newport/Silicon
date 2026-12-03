@@ -1,0 +1,127 @@
+{
+  "format": "silicon-project",
+  "version": 1,
+  "name": "Half adder",
+  "main": "half adder",
+  "circuits": [
+    {
+      "name": "half adder",
+      "description": "Adds two bits: Sum = A xor B, Carry = A and B.",
+      "parts": [
+        {
+          "id": "a",
+          "type": "SWITCH",
+          "x": 0,
+          "y": -1,
+          "props": {
+            "label": "A"
+          }
+        },
+        {
+          "id": "b",
+          "type": "SWITCH",
+          "x": 0,
+          "y": 3,
+          "props": {
+            "label": "B"
+          }
+        },
+        {
+          "id": "x",
+          "type": "XOR",
+          "x": 12,
+          "y": 0
+        },
+        {
+          "id": "c",
+          "type": "AND",
+          "x": 12,
+          "y": 8
+        },
+        {
+          "id": "sum",
+          "type": "LED",
+          "x": 22,
+          "y": 0,
+          "props": {
+            "label": "Sum",
+            "color": "green"
+          }
+        },
+        {
+          "id": "carry",
+          "type": "LED",
+          "x": 22,
+          "y": 8,
+          "props": {
+            "label": "Carry"
+          }
+        }
+      ],
+      "wires": [
+        [
+          3,
+          0,
+          12,
+          0
+        ],
+        [
+          6,
+          0,
+          6,
+          8
+        ],
+        [
+          6,
+          8,
+          12,
+          8
+        ],
+        [
+          3,
+          4,
+          9,
+          4
+        ],
+        [
+          9,
+          2,
+          9,
+          10
+        ],
+        [
+          9,
+          2,
+          12,
+          2
+        ],
+        [
+          9,
+          10,
+          12,
+          10
+        ],
+        [
+          16,
+          1,
+          22,
+          1
+        ],
+        [
+          16,
+          9,
+          22,
+          9
+        ]
+      ],
+      "notes": [
+        {
+          "x": 0,
+          "y": -4,
+          "text": "Half adder. Run the simulation (Space), then click the switches A and B."
+        }
+      ]
+    }
+  ],
+  "sources": []
+}

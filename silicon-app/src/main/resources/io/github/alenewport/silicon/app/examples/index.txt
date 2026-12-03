@@ -1,0 +1,5 @@
+half-adder.silicon
+full-adder.silicon
+sr-latch.silicon
+counter.silicon
+tri-state-bus.silicon
