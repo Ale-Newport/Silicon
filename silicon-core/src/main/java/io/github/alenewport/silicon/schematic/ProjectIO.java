@@ -16,7 +16,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Reads and writes {@code .silicon} project files (JSON, format version {@value #VERSION}).
@@ -120,6 +122,7 @@ public final class ProjectIO {
             Schematic s = new Schematic(str(c, "name", "circuit"));
             String where = "circuit '" + s.name() + "'";
             if (c.has("description")) s.setDescription(str(c, "description", where));
+            Set<String> ids = new HashSet<>();   // Schematic.add scans linearly, too slow for 10^5 parts
             for (JsonElement pe : array(c, "parts", where)) {
                 JsonObject o = obj(pe, where + " part");
                 Part part = new Part(str(o, "id", where + " part"), str(o, "type", where + " part"),
@@ -136,7 +139,8 @@ public final class ProjectIO {
                 if (o.has("props"))
                     for (Map.Entry<String, JsonElement> e : obj(o.get("props"), pw + " props").entrySet())
                         part.set(e.getKey(), prim(e.getValue(), pw + " property " + e.getKey()));
-                s.add(part);
+                if (!ids.add(part.id())) throw new IllegalArgumentException("duplicate part id " + part.id());
+                s.parts().add(part);
             }
             for (JsonElement we : array(c, "wires", where)) {
                 JsonArray a = we.isJsonArray() ? we.getAsJsonArray() : null;
