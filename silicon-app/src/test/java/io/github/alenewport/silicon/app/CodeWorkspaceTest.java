@@ -110,7 +110,7 @@ class CodeWorkspaceTest {
         waitFor("the build error", () -> fx(r, () -> win.buildView().getItems().size()) == 1);
         Toolchain.Diag d = fx(r, () -> win.buildView().getItems().getFirst());
         assertEquals("broken.sc:5:12: error: undeclared identifier 'missing'", d.toString());
-        assertTrue(fx(r, () -> c.area.getParagraph(4).getParagraphStyle().contains("error-line")), "the line is marked");
+        waitFor("the line is marked", () -> fx(r, () -> c.area.getParagraph(4).getParagraphStyle().contains("error-line")));
 
         r.interact(() -> c.area.moveTo(0));
         r.clickOn(cellWithText(r, win.buildView(), "broken.sc:5:12"));
@@ -168,7 +168,7 @@ class CodeWorkspaceTest {
         r.clickOn(toolButton(r, c, "Debug"));
         waitFor("stopped at main", () -> win.programs().snapshot().state() == ProgramEngine.State.PAUSED);
         waitFor("CPU view shows it", () -> fx(r, () -> win.cpuView().disassembly().getItems().size()) > 0);
-        assertTrue(fx(r, () -> c.area.getParagraph(2).getParagraphStyle().contains("current-line")), "the editor shows the pc's line");
+        waitFor("the editor to show the pc's line", () -> fx(r, () -> c.area.getParagraph(2).getParagraphStyle().contains("current-line")));
 
         r.interact(() -> {
             var list = win.cpuView().disassembly();
@@ -182,12 +182,12 @@ class CodeWorkspaceTest {
         waitFor("hit the breakpoint", () -> win.programs().snapshot().pc() == bp && win.programs().snapshot().state() == ProgramEngine.State.PAUSED);
         r.interact(win.programs()::step);
         waitFor("a0 is 1 after one step", () -> win.programs().snapshot().registers().stream().anyMatch(x -> x.name().equals("a0") && x.value() == 1));
-        assertTrue(fx(r, () -> c.area.getParagraph(5).getParagraphStyle().contains("current-line")), "line 6 (li t0, 5) is current");
+        waitFor("line 6 (li t0, 5) to be current", () -> fx(r, () -> c.area.getParagraph(5).getParagraphStyle().contains("current-line")));
         r.interact(() -> win.programs().toggleBreakpoint(bp));
         r.interact(win.programs()::resume);
         waitFor("finished", () -> win.programs().snapshot().state() == ProgramEngine.State.HALTED);
         assertTrue(win.programs().snapshot().message().contains("exit code 5"), win.programs().snapshot().message());
-        assertTrue(fx(r, () -> win.cpuView().memoryText()).startsWith("800fff00"), fx(r, () -> win.cpuView().memoryText()));
+        waitFor("the memory dump at the stack", () -> fx(r, () -> win.cpuView().memoryText()).startsWith("800fff00"));
     }
 
     @Test
@@ -196,7 +196,7 @@ class CodeWorkspaceTest {
         assertEquals("tb_and2", fx(r, () -> c.source().target()));
         r.clickOn(toolButton(r, c, "Run Testbench"));
         waitFor("$display output", () -> fx(r, () -> win.console().text()).contains("a=1 b=1 y=1"));
-        assertTrue(fx(r, () -> win.console().text()).contains("$finish at time 30"));
+        waitFor("$finish", () -> fx(r, () -> win.console().text()).contains("$finish at time 30"));
         assertTrue(fx(r, () -> win.timing().showingRecording()));
     }
 
