@@ -1,0 +1,146 @@
+{
+  "format": "silicon-project",
+  "version": 1,
+  "name": "SR latch",
+  "main": "sr latch",
+  "circuits": [
+    {
+      "name": "sr latch",
+      "description": "A set/reset latch: two cross-coupled NOR gates remember one bit.",
+      "parts": [
+        {
+          "id": "R",
+          "type": "BUTTON",
+          "x": 0,
+          "y": -1,
+          "props": {
+            "label": "Reset"
+          }
+        },
+        {
+          "id": "S",
+          "type": "BUTTON",
+          "x": 0,
+          "y": 9,
+          "props": {
+            "label": "Set"
+          }
+        },
+        {
+          "id": "n1",
+          "type": "NOR",
+          "x": 12,
+          "y": 0
+        },
+        {
+          "id": "n2",
+          "type": "NOR",
+          "x": 12,
+          "y": 8
+        },
+        {
+          "id": "q",
+          "type": "LED",
+          "x": 24,
+          "y": 0,
+          "props": {
+            "label": "Q",
+            "color": "green"
+          }
+        },
+        {
+          "id": "qn",
+          "type": "LED",
+          "x": 24,
+          "y": 8,
+          "props": {
+            "label": "Q'",
+            "color": "yellow"
+          }
+        }
+      ],
+      "wires": [
+        [
+          3,
+          0,
+          12,
+          0
+        ],
+        [
+          3,
+          10,
+          12,
+          10
+        ],
+        [
+          16,
+          1,
+          24,
+          1
+        ],
+        [
+          18,
+          1,
+          18,
+          4
+        ],
+        [
+          18,
+          4,
+          8,
+          4
+        ],
+        [
+          8,
+          4,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          12,
+          8
+        ],
+        [
+          16,
+          9,
+          24,
+          9
+        ],
+        [
+          20,
+          9,
+          20,
+          6
+        ],
+        [
+          20,
+          6,
+          6,
+          6
+        ],
+        [
+          6,
+          6,
+          6,
+          2
+        ],
+        [
+          6,
+          2,
+          12,
+          2
+        ]
+      ],
+      "notes": [
+        {
+          "x": 0,
+          "y": -4,
+          "text": "SR latch. Q is unknown (red) until you press Set or Reset; it then remembers."
+        }
+      ]
+    }
+  ],
+  "sources": []
+}
