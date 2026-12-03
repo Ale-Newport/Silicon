@@ -69,6 +69,13 @@ class EditorWorkflowTest {
         }
     }
 
+    /** Replaces the focused field's text by typing. Typing needs a focused window, which the OS may grant late. */
+    private void typeInto(FxRobot r, String text) {
+        r.interact(() -> { win.stage().toFront(); win.stage().requestFocus(); });
+        waitFor("the editor window to gain keyboard focus", () -> win.stage().isFocused());
+        r.push(KeyCode.SHORTCUT, KeyCode.A).write(text);
+    }
+
     private CircuitCanvas canvas() { return win.activeTab().canvas; }
 
     private Point2D screen(FxRobot r, double gx, double gy) { return fx(r, () -> canvas().screenPoint(gx, gy)); }
@@ -76,7 +83,7 @@ class EditorWorkflowTest {
     /** Searches the palette, clicks the entry, then clicks the sheet. Returns the new part. */
     private Part placeFromPalette(FxRobot r, String search, String name, int gx, int gy) {
         r.clickOn(win.palette().searchField());
-        r.push(KeyCode.SHORTCUT, KeyCode.A).write(search);
+        typeInto(r, search);
         Node cell = fx(r, () -> win.palette().lookupAll(".tree-cell").stream()
                 .filter(n -> n instanceof TreeCell<?> c && name.equals(c.getText())).findFirst().orElse(null));
         assertNotNull(cell, "palette shows " + name);
@@ -177,7 +184,7 @@ class EditorWorkflowTest {
         r.push(KeyCode.SHORTCUT, KeyCode.D);
         assertEquals(3, (int) fx(r, () -> canvas().sheet().parts().size()), "duplicated");
         r.clickOn(win.palette().searchField());
-        r.push(KeyCode.SHORTCUT, KeyCode.A).write("rm");
+        typeInto(r, "rm");
         assertEquals("rm", fx(r, () -> win.palette().searchField().getText()));
         assertTrue(fx(r, () -> canvas().sheet().parts().stream().allMatch(x -> x.rotation() == io.github.alenewport.silicon.schematic.Rotation.R0)),
                 "typing R in a text field does not rotate parts");
