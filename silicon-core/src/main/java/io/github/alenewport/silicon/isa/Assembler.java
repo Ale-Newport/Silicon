@@ -76,7 +76,7 @@ public final class Assembler {
     private final Set<String> evaluating = new HashSet<>();
     private final List<Stmt> stmts = new ArrayList<>();
     private int errors, evalDepth;
-    private long here;
+    private long here, placed;
 
     private Assembler(IsaSpec spec) { this.spec = spec; }
 
@@ -225,6 +225,11 @@ public final class Assembler {
     private long place(Stmt s, long cells, Tok at) {
         if (s.addr + cells > spec.memoryCells) {
             error(s.line, at.off() + 1, "code or data runs past the end of memory (" + spec.memoryCells + " cells)");
+            return s.addr;
+        }
+        // More cells than memory must overlap somewhere; stop before .org loops pile up unbounded data.
+        if ((placed += cells) > spec.memoryCells) {
+            error(s.line, at.off() + 1, "code and data take more than the " + spec.memoryCells + " cells of memory, so some overlap");
             return s.addr;
         }
         stmts.add(s);

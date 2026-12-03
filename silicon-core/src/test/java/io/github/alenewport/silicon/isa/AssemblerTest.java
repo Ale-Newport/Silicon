@@ -93,6 +93,7 @@ class AssemblerTest {
         assertDiag(errors(BYTE, "LD r0, #1/0"), 1, 10, "division by zero");
         assertDiag(errors(BYTE, "LD r0, #'x"), 1, 9, "unterminated character literal");
         assertDiag(errors(BYTE, ".org 0xFF\nJMP 0"), 2, 1, "past the end of memory");
+        assertDiag(errors(BYTE, ".org 0\n.space 200\n.org 0\n.space 200"), 4, 1, "more than the 256 cells of memory");
     }
 
     @Test
