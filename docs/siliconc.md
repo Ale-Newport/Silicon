@@ -274,8 +274,10 @@ load that would have trapped.
   it came from (statement granularity; prologue/epilogue map to the function).
 * **Bare-metal mode** (`Options.withBareMetal(stackTop, sysconAddress)`) emits `_start`, which sets
   `sp = stackTop`, zeroes the program's `.bss` (between the local labels `.L__bss_start` and
-  `.L__bss_end`), calls `main()`, stores its return value as a word to `sysconAddress` and then
-  spins forever. `main` must be defined. The image is assumed to be loaded into RAM as is (`.data`
+  `.L__bss_end`), calls `main()`, powers off through the syscon at `sysconAddress` with the
+  return value as exit code (SiFive test-finisher encoding: `0x5555` for 0, otherwise
+  `0x3333 | code << 16`, so the code keeps its low 16 bits; `a0` still holds the full value) and
+  then spins forever. `main` must be defined. The image is assumed to be loaded into RAM as is (`.data`
   is not copied from ROM).
 
 ## 9. IR, interpreter and optimizations

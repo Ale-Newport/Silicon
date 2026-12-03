@@ -32,7 +32,7 @@ import java.util.Map;
  * at 0(sp). Incoming stack arguments (the 9th onwards) are at 0(s0), 4(s0), ...
  */
 public final class RvCodegen {
-    /** Emit a {@code _start} entry that sets sp, zeroes .bss, calls main and writes its result to a syscon address. */
+    /** Emit a {@code _start} entry that sets sp, zeroes .bss, calls main and powers off through a syscon with main's result as exit code. */
     public record BareMetal(int stackTop, int sysconAddress) { }
 
     /** Maps a 1-based line of the generated assembly to the source position it was compiled from. */
@@ -86,8 +86,16 @@ public final class RvCodegen {
             raw("\tj .L__bss_clear");
             raw(".L__bss_done:");
             raw("\tcall main");
+            // Power off through the syscon (SiFive test-finisher encoding): 0x5555 for exit code 0,
+            // 0x3333 | code << 16 otherwise. a0 keeps main's full return value for debuggers.
+            raw("\tli t1, 0x5555");
+            raw("\tbeqz a0, .L__exit");
+            raw("\tslli t1, a0, 16");
+            raw("\tli t2, 0x3333");
+            raw("\tor t1, t1, t2");
+            raw(".L__exit:");
             raw("\tli t0, " + bm.sysconAddress());
-            raw("\tsw a0, 0(t0)");
+            raw("\tsw t1, 0(t0)");
             raw(".L__halt:");
             raw("\tj .L__halt");
         }

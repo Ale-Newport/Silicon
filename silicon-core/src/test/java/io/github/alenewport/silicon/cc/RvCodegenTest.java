@@ -172,7 +172,8 @@ class RvCodegenTest {
                 _start:
                 \tli sp, -2146435072
                 """), asm);
-        assertTrue(asm.contains("\tcall main\n\tli t0, 1048576\n\tsw a0, 0(t0)\n"), asm);
+        assertTrue(asm.contains("\tcall main\n\tli t1, 0x5555\n\tbeqz a0, .L__exit\n\tslli t1, a0, 16\n"), asm);
+        assertTrue(asm.contains(".L__exit:\n\tli t0, 1048576\n\tsw t1, 0(t0)\n"), asm);
         assertTrue(asm.contains(".L__bss_start:") && asm.contains(".L__bss_end:"), asm);
         assertFalse(compile(SiliconC.Options.O1, "int main() { return 7; }").assembly().contains("_start"));
         SiliconC.Result noMain = SiliconC.compile(Cc.sources("int f() { return 1; }"), SiliconC.Options.O0.withBareMetal(0x1000, 0x2000));
