@@ -73,6 +73,13 @@ class IsaLoaderTest {
     }
 
     @Test
+    void deepSemanticsIsAnErrorNotACrash() {
+        for (String s : new String[] {"Z = " + "~".repeat(20_000) + "Z;", "R[rd] = R[rd]" + " + R[rd]".repeat(20_000) + ";",
+                "if (Z) ".repeat(20_000) + "halt;", "Z = " + "(".repeat(20_000) + "Z" + ")".repeat(20_000) + ";"})
+            assertTrue(errors(machine("little", tInstruction(s))).stream().anyMatch(d -> d.message().contains("nested too deeply")));
+    }
+
+    @Test
     void fixedValueOverflowsField() {
         String j = OK.replace("\"fixed\": { \"op\": 1 }", "\"fixed\": { \"op\": 16 }");
         expect(j, "\"op\": 16 }", 6, "does not fit the 4-bit field 'op'");
