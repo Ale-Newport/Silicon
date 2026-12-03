@@ -20,7 +20,9 @@ import java.util.Optional;
  * {@code recovery-<pid>.silicon} in the data directory; a clean exit or a save deletes the file.
  * A recovery file whose process is no longer running (or whose pid now belongs to a process started
  * after the file was written) is therefore left over from an unclean exit.
- * Per-process files keep several running instances from overwriting each other.
+ * Per-process files keep several running instances from overwriting each other; a leftover file that
+ * carries this process's pid is renamed aside before it is offered, so this process's autosaves never
+ * overwrite it.
  */
 final class Recovery {
     /** Recoverable work left by a process that is gone. */
@@ -93,6 +95,13 @@ final class Recovery {
         return h.isEmpty() || h.get().info().startInstant().map(start -> start.isAfter(saved.toInstant())).orElse(false);
     }
 
+    private static Path setAside(Path f, FileTime saved) throws IOException {
+        String base = f.getFileName().toString().replace(".silicon", "-" + saved.toMillis());
+        Path moved = f.resolveSibling(base + ".silicon");
+        if (Files.exists(originFile(f))) Files.move(originFile(f), f.resolveSibling(base + ".origin"), StandardCopyOption.REPLACE_EXISTING);
+        return Files.move(f, moved, StandardCopyOption.REPLACE_EXISTING);
+    }
+
     /** Autosaves left behind by processes that are no longer running, newest first. */
     List<Candidate> orphans() throws IOException {
         List<Candidate> out = new ArrayList<>();
@@ -100,14 +109,16 @@ final class Recovery {
         try (DirectoryStream<Path> ds = Files.newDirectoryStream(dir, "recovery-*.silicon")) {
             for (Path f : ds) {
                 String n = f.getFileName().toString();
+                String id = n.substring("recovery-".length(), n.length() - ".silicon".length());
                 long owner;
                 try {
-                    owner = Long.parseLong(n.substring("recovery-".length(), n.length() - ".silicon".length()));
+                    owner = Long.parseLong(id.contains("-") ? id.substring(0, id.indexOf('-')) : id);
                 } catch (NumberFormatException e) {
                     continue;
                 }
                 FileTime saved = Files.getLastModifiedTime(f);
                 if (!isOrphan(owner, saved)) continue;
+                if (f.equals(file())) f = setAside(f, saved);   // left by an earlier process with our pid: our autosaves must not overwrite it
                 Path origin = originFile(f);
                 Path original = Files.exists(origin) ? Path.of(Files.readString(origin, StandardCharsets.UTF_8).trim()) : null;
                 out.add(new Candidate(f, original, saved));
