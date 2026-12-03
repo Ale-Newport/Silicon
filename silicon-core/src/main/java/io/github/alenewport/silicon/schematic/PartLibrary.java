@@ -27,7 +27,7 @@ public final class PartLibrary {
     static final Prop EDGE = Prop.choice("edge", "Trigger", "rising", "rising", "falling");
     static final Prop COLOR = Prop.choice("color", "Colour", "red", "red", "green", "yellow", "blue");
     static final Prop RADIX = Prop.choice("radix", "Radix", "hex", "bin", "hex", "dec", "signed");
-    static final Prop TUNNEL_LABEL = Prop.text("label", "Label", "net");
+    public static final Prop TUNNEL_LABEL = Prop.text("label", "Label", "net");
     public static final Prop CIRCUIT = Prop.text("circuit", "Circuit", "");
 
     private final Map<String, PartType> types = new LinkedHashMap<>();

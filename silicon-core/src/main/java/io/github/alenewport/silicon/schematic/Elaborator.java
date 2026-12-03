@@ -121,7 +121,7 @@ public final class Elaborator {
         for (PinRef r : pins)
             if (r.part.type().equals(PartLibrary.TUNNEL)) {
                 int me = ids.get(r.at);
-                Integer other = tunnels.putIfAbsent(PartLibrary.LABEL.value(r.part), me);
+                Integer other = tunnels.putIfAbsent(PartLibrary.TUNNEL_LABEL.value(r.part), me);
                 if (other != null) union(parent, other, me);
             }
 
@@ -132,8 +132,9 @@ public final class Elaborator {
         for (PinRef r : pins) {
             int g = find(parent, ids.get(r.at));
             widths.putIfAbsent(g, r.pin.width());
-            String label = PartLibrary.LABEL.value(r.part);
-            if (!label.isEmpty() && (isPort(r.part) || r.part.type().equals(PartLibrary.TUNNEL))) names.putIfAbsent(g, label);
+            boolean tunnel = r.part.type().equals(PartLibrary.TUNNEL);
+            String label = (tunnel ? PartLibrary.TUNNEL_LABEL : PartLibrary.LABEL).value(r.part);
+            if (!label.isEmpty() && (isPort(r.part) || tunnel)) names.putIfAbsent(g, label);
         }
         if (ports != null)
             for (PinRef r : pins) {

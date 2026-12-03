@@ -146,7 +146,7 @@ public final class VerilogExporter {
             for (Part p : s.parts())
                 if (p.type().equals(PartLibrary.TUNNEL)) {
                     int me = ids.get(p.pinPosition(pins.get(p).getFirst().offset()));
-                    Integer other = tunnels.putIfAbsent(PartLibrary.LABEL.value(p), me);
+                    Integer other = tunnels.putIfAbsent(PartLibrary.TUNNEL_LABEL.value(p), me);
                     if (other != null) union(parent, other, me);
                 }
             // Name each group: an input port wins, then an output port, then a tunnel label.
@@ -174,7 +174,7 @@ public final class VerilogExporter {
                     int g = find(parent, ids.get(p.pinPosition(ps.get(k).offset())));
                     Integer n = netOf.get(g);
                     if (n == null) {
-                        String label = p.type().equals(PartLibrary.TUNNEL) ? PartLibrary.LABEL.value(p) : "n_" + p.id() + "_" + ps.get(k).name();
+                        String label = p.type().equals(PartLibrary.TUNNEL) ? PartLibrary.TUNNEL_LABEL.value(p) : "n_" + p.id() + "_" + ps.get(k).name();
                         n = newNet(names.unique(label), ps.get(k).width());
                         netOf.put(g, n);
                         decls.append("  wire ").append(range(ps.get(k).width())).append(netName.get(n)).append(";\n");
