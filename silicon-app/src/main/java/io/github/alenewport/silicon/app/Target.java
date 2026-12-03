@@ -70,8 +70,18 @@ interface Target {
     /** Console output since the last call. */
     String takeOutput();
 
-    /** Writes words (in the CPU's word size) at a symbol; throws IllegalArgumentException if there is no such symbol. */
-    void poke(String symbol, long[] words);
+    /** Address of a label, or -1. */
+    long symbol(String name);
+
+    /** Writes values at a symbol (32-bit words on RISC-V, cells on ISA CPUs); throws IllegalArgumentException if there is no such symbol. */
+    default void poke(String symbol, long[] words) {
+        long at = symbol(symbol);
+        if (at < 0) throw new IllegalArgumentException("the program has no symbol '" + symbol + "'");
+        for (int i = 0; i < words.length; i++) write(at, i, words[i]);
+    }
+
+    /** Writes the {@code index}-th value from {@code at} (see {@link #poke}). */
+    void write(long at, int index, long value);
 
     static Target load(Toolchain.Program p) {
         return switch (p) {
@@ -225,12 +235,14 @@ interface Target {
         }
 
         @Override
-        public void poke(String symbol, long[] words) {
-            Long at = null;
-            for (LinkedImage.SymbolInfo s : program.image().symbols()) if (s.name().equals(symbol) && (at == null || s.global())) at = s.address();
-            if (at == null) throw new IllegalArgumentException("the program has no symbol '" + symbol + "'");
-            for (int i = 0; i < words.length; i++) m.bus().store(at + 4L * i, 4, words[i]);
+        public long symbol(String name) {
+            long at = -1;
+            for (LinkedImage.SymbolInfo s : program.image().symbols()) if (s.name().equals(name) && (at < 0 || s.global())) at = s.address();
+            return at;
         }
+
+        @Override
+        public void write(long at, int index, long value) { m.bus().store(at + 4L * index, 4, value); }
     }
 
     // ---- ISA designer CPUs ---------------------------------------------------------------------
@@ -327,10 +339,9 @@ interface Target {
         @Override public String takeOutput() { return ""; }
 
         @Override
-        public void poke(String symbol, long[] words) {
-            Long at = program.program().symbols().get(symbol);
-            if (at == null) throw new IllegalArgumentException("the program has no symbol '" + symbol + "'");
-            for (int i = 0; i < words.length; i++) cpu.writeMemory(at + i, words[i]);
-        }
+        public long symbol(String name) { return program.program().symbols().getOrDefault(name, -1L); }
+
+        @Override
+        public void write(long at, int index, long value) { cpu.writeMemory(at + index, value); }
     }
 }
