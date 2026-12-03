@@ -34,34 +34,59 @@ final class WelcomePage extends ScrollPane {
         newProject.setOnAction(e -> win.newProject());
         Button open = new Button("Open...");
         open.setOnAction(e -> win.open());
-        HBox actions = new HBox(10, newProject, open);
+        Button newSource = new Button("New Source File...");
+        newSource.setTooltip(new Tooltip("Add an assembly, SiliconC, Verilog or ISA program to the project"));
+        newSource.setOnAction(e -> {
+            win.showWelcome(false);
+            win.newSource();
+        });
+        Button openSource = new Button("Open Source File...");
+        openSource.setTooltip(new Tooltip("Open a .s, .sc, .v or .asm file in the code workspace"));
+        openSource.setOnAction(e -> win.openSourceFile());
+        HBox actions = new HBox(10, newProject, open, newSource, openSource);
+
+        Label learnTitle = section("Learn");
+        Label learnText = new Label("Twelve challenges from a NOT gate built from NANDs to adders, latches, registers and counters, "
+                + "then programs in assembly and SiliconC. Each one is checked automatically and your progress is saved.");
+        learnText.setWrapText(true);
+        learnText.getStyleClass().add("card-text");
+        Button learn = new Button("Start Learning");
+        learn.setTooltip(new Tooltip("Open the learning path in the Learn tab"));
+        learn.setOnAction(e -> win.showLearn(null));
 
         Label recentTitle = section("Recent projects");
         Label galleryTitle = section("Example gallery");
         FlowPane gallery = new FlowPane(12, 12);
-        for (Examples.Example ex : Examples.all()) {
-            Label name = new Label(ex.title());
-            name.getStyleClass().add("card-title");
-            Label desc = new Label(ex.description());
-            desc.setWrapText(true);
-            desc.getStyleClass().add("card-text");
-            VBox body = new VBox(6, name, desc);
-            Button card = new Button();
-            card.setGraphic(body);
-            card.getStyleClass().add("card");
-            card.setPrefSize(240, 110);
-            card.setAlignment(Pos.TOP_LEFT);
-            card.setAccessibleText("Open example " + ex.title() + ". " + ex.description());
-            card.setTooltip(new Tooltip("Open the " + ex.title() + " example"));
-            card.setOnAction(e -> win.openExample(ex));
-            gallery.getChildren().add(card);
-        }
-        VBox box = new VBox(14, title, subtitle, actions, recentTitle, recent, galleryTitle, gallery);
+        for (Examples.Example ex : Examples.all())
+            gallery.getChildren().add(card(ex.title(), ex.description(), "Open example ", () -> win.openExample(ex)));
+        Label codeTitle = section("Example programs");
+        FlowPane code = new FlowPane(12, 12);
+        for (Examples.CodeExample ex : Examples.code())
+            code.getChildren().add(card(ex.title(), ex.description(), "Open example program ", () -> win.openCodeExample(ex)));
+        VBox box = new VBox(14, title, subtitle, actions, learnTitle, learnText, learn, recentTitle, recent, galleryTitle, gallery, codeTitle, code);
         box.getChildren().add(3, win.pages().welcomeCards());
         box.setPadding(new Insets(48, 56, 48, 56));
         box.setMaxWidth(1100);
         setContent(box);
         refresh();
+    }
+
+    private static Button card(String title, String description, String accessiblePrefix, Runnable action) {
+        Label name = new Label(title);
+        name.getStyleClass().add("card-title");
+        Label desc = new Label(description);
+        desc.setWrapText(true);
+        desc.getStyleClass().add("card-text");
+        VBox body = new VBox(6, name, desc);
+        Button card = new Button();
+        card.setGraphic(body);
+        card.getStyleClass().add("card");
+        card.setPrefSize(240, 110);
+        card.setAlignment(Pos.TOP_LEFT);
+        card.setAccessibleText(accessiblePrefix + title + ". " + description);
+        card.setTooltip(new Tooltip("Open " + title));
+        card.setOnAction(e -> action.run());
+        return card;
     }
 
     private static Label section(String text) {

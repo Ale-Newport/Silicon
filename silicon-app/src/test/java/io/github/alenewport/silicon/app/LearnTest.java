@@ -121,4 +121,21 @@ class LearnTest {
         r.clickOn(button(r, "Next"));
         assertEquals("reverse", fx(r, () -> win.learn().selected().id()));
     }
+
+    @Test
+    void theWelcomePageOpensTheLearningPathAndExamplePrograms(FxRobot r) {
+        r.interact(() -> win.showWelcome(true));
+        Button learn = fx(r, () -> win.welcome().lookupAll(".button").stream().map(n -> (Button) n)
+                .filter(b -> "Start Learning".equals(b.getText())).findFirst().orElseThrow());
+        r.interact(learn::fire);
+        assertFalse(fx(r, () -> win.welcomeVisible()));
+        assertTrue(fx(r, () -> win.learnShowing()), "the Learn tab is selected");
+
+        r.interact(() -> win.showWelcome(true));
+        Button primes = fx(r, () -> win.welcome().lookupAll(".button").stream().map(n -> (Button) n)
+                .filter(b -> b.getAccessibleText() != null && b.getAccessibleText().startsWith("Open example program Prime numbers")).findFirst().orElseThrow());
+        r.interact(primes::fire);
+        assertEquals("primes.sc", fx(r, () -> win.activeCode().name()));
+        assertFalse(fx(r, () -> win.welcomeVisible()));
+    }
 }

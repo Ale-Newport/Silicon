@@ -243,6 +243,8 @@ final class MainWindow {
     String lastError() { return lastError; }
     boolean welcomeVisible() { return welcome.isVisible(); }
     Pages pages() { return pages; }
+    WelcomePage welcome() { return welcome; }
+    boolean learnShowing() { return tools.getSelectionModel().getSelectedItem().getContent() == learn; }
 
     PartType typeOf(Part p) { return doc.project().typeOf(p, library); }
 
