@@ -33,7 +33,8 @@ class Gpu2dTest {
         assertEquals(0xAB00_0000, d.gpu.vram()[0]);
         assertEquals(0xAB, d.bus.load(GpuDriver.GPU + VRAM + 3, 1));
         assertThrows(MemoryAccessException.class, () -> d.reg(2));
-        assertThrows(IllegalArgumentException.class, () -> new Gpu("g", 100, null, IrqLine.NONE));
+        assertThrows(IllegalArgumentException.class, () -> new Gpu("g", 100, 4, 16, null, IrqLine.NONE));
+        assertThrows(IllegalArgumentException.class, () -> new Gpu("g", 4096, 0, 16, null, IrqLine.NONE));
     }
 
     @Test
