@@ -908,14 +908,12 @@ public final class Assembler {
                 else pcrelPair(rd, imm(o.get(1)), enc(op, rd, rd, 0), false);
             }
             case STORE -> {
+                if (o.size() != 3) count(o, 2, head);
                 int rs2 = reg(o.get(0));
                 if (o.size() == 3) {
                     int tmp = reg(o.get(2));
                     pcrelPair(tmp, imm(o.get(1)), enc(op, 0, tmp, rs2), true);
-                } else {
-                    count(o, 2, head);
-                    memory(op, rs2, memRequired(o.get(1)), true);
-                }
+                } else memory(op, rs2, memRequired(o.get(1)), true);
             }
             case BRANCH -> {
                 count(o, 3, head);

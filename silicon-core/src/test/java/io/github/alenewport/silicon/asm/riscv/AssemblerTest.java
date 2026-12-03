@@ -74,6 +74,7 @@ class AssemblerTest {
         assertEquals(3, error("  frob a0").column());
         assertEquals("expected a register, got 'q9'", error("add a0, a1, q9").message());
         assertEquals("'add' expects 3 operands, got 2", error("add a0, a1").message());
+        assertEquals("'sw' expects 2 operands, got 0", error("sw").message());
         assertEquals("unknown directive '.frob'", error(".frob").message());
         assertEquals("division by zero", error(".word 1 / 0").message());
         assertEquals("symbol 'x' is already defined", error("x: nop\nx: nop").message());
