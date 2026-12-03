@@ -24,6 +24,17 @@ class IsaLoaderTest {
     }
 
     @Test
+    void bundledIsasAreValid() {
+        for (String id : IsaLoader.BUNDLED) {
+            IsaLoader.Result r = IsaLoader.parse(IsaLoader.resource(id + ".json"));
+            assertTrue(r.ok(), id + ": " + r.diagnostics());
+            assertEquals(id, r.spec().id());
+        }
+        assertEquals(16, IsaLoader.bundled("nibble4").instructions().size());
+        assertTrue(IsaLoader.parse(OK).ok());
+    }
+
+    @Test
     void jsonSyntaxErrorHasPosition() {
         String bad = "{\n  \"name\": \"x\"\n  \"id\": \"y\"\n}";
         assertDiag(errors(bad), 3, 3, "expected '}'");
