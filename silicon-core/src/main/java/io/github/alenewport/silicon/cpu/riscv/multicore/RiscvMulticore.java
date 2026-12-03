@@ -3,6 +3,7 @@ package io.github.alenewport.silicon.cpu.riscv.multicore;
 import io.github.alenewport.silicon.cpu.riscv.Csr;
 import io.github.alenewport.silicon.cpu.riscv.RiscvCpu;
 import io.github.alenewport.silicon.cpu.riscv.RiscvMachine;
+import io.github.alenewport.silicon.dev.IrqLine;
 import io.github.alenewport.silicon.dev.riscv.Clint;
 import io.github.alenewport.silicon.dev.riscv.Syscon;
 import io.github.alenewport.silicon.dev.riscv.Uart;
@@ -58,7 +59,7 @@ public final class RiscvMulticore {
         this.harts = new RiscvCpu[harts];
         lastAccess = new long[harts];
         used = new long[harts];
-        Clint.Line[] soft = new Clint.Line[harts], timer = new Clint.Line[harts];
+        IrqLine[] soft = new IrqLine[harts], timer = new IrqLine[harts];
         for (int h = 0; h < harts; h++) {
             RiscvCpu c = new RiscvCpu(xlen, bus);
             c.setHartId(h);

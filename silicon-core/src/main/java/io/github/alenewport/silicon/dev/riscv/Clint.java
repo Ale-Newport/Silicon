@@ -1,5 +1,6 @@
 package io.github.alenewport.silicon.dev.riscv;
 
+import io.github.alenewport.silicon.dev.IrqLine;
 import io.github.alenewport.silicon.machine.Stateful;
 import io.github.alenewport.silicon.mem.Device;
 import io.github.alenewport.silicon.mem.MemoryAccessException;
@@ -14,22 +15,16 @@ public final class Clint implements Device, Stateful {
     public static final long SIZE = 0x1_0000, MSIP = 0x0, MTIMECMP = 0x4000, MTIME = 0xBFF8;
     public static final int MAX_HARTS = 4095;
 
-    /** An interrupt wire into the hart. */
-    @FunctionalInterface
-    public interface Line {
-        void set(boolean level);
-    }
-
-    private final Line[] softwareLines, timerLines;
+    private final IrqLine[] softwareLines, timerLines;
     private final boolean[] msip, timerPending;
     private final long[] mtimecmp;
     private long mtime;
 
     /** A CLINT for one hart. */
-    public Clint(Line softwareLine, Line timerLine) { this(new Line[] {softwareLine}, new Line[] {timerLine}); }
+    public Clint(IrqLine softwareLine, IrqLine timerLine) { this(new IrqLine[] {softwareLine}, new IrqLine[] {timerLine}); }
 
     /** A CLINT for {@code softwareLines.length} harts; element h of each array is hart h's wire. */
-    public Clint(Line[] softwareLines, Line[] timerLines) {
+    public Clint(IrqLine[] softwareLines, IrqLine[] timerLines) {
         int n = softwareLines.length;
         if (n < 1 || n > MAX_HARTS || timerLines.length != n) throw new IllegalArgumentException("need 1.." + MAX_HARTS + " pairs of lines");
         this.softwareLines = softwareLines.clone();

@@ -16,7 +16,6 @@ public final class Bus {
 
     private final List<Mapping> mappings = new ArrayList<>();
     private Mapping last;
-    private long reads, writes;
 
     public Bus map(long base, Device d) {
         Mapping m = new Mapping(base, d);
@@ -29,8 +28,6 @@ public final class Bus {
     }
 
     public List<Mapping> mappings() { return Collections.unmodifiableList(mappings); }
-    public long reads() { return reads; }
-    public long writes() { return writes; }
 
     public Mapping find(long addr) {
         Mapping m = last;
@@ -48,13 +45,11 @@ public final class Bus {
 
     public long load(long addr, int size) {
         Mapping m = route(addr, size, false);
-        reads++;
         return m.device.read(addr - m.base, size);
     }
 
     public void store(long addr, int size, long value) {
         Mapping m = route(addr, size, true);
-        writes++;
         m.device.write(addr - m.base, size, value);
     }
 
@@ -64,6 +59,5 @@ public final class Bus {
 
     public void reset() {
         for (Mapping m : mappings) m.device.reset();
-        reads = writes = 0;
     }
 }
