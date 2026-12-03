@@ -29,6 +29,8 @@ import java.util.TreeMap;
 public final class Elaborator {
     /** Bound on hierarchy depth and total parts, so malicious project files cannot exhaust memory. */
     public static final int MAX_DEPTH = 32, MAX_PARTS = 500_000;
+    /** Bound on the total words of RAM and ROM, for the same reason. */
+    public static final long MAX_MEMORY_WORDS = 1 << 24;
 
     private final Project project;
     private final PartLibrary lib;
@@ -39,6 +41,7 @@ public final class Elaborator {
     private final List<Diagnostic> diagnostics = new ArrayList<>();
     private final Deque<String> stack = new ArrayDeque<>();
     private int partCount;
+    private long memoryWords;
 
     private Elaborator(Project project, PartLibrary lib) {
         this.project = project;
@@ -88,6 +91,14 @@ public final class Elaborator {
             if (bad != null) {
                 diag(path, p, bad);
                 continue;
+            }
+            if (p.type().equals("RAM") || p.type().equals("ROM")) {
+                long words = 1L << StandardParts.ADDR.intValue(p);
+                if (memoryWords + words > MAX_MEMORY_WORDS) {
+                    diag(path, p, "RAM and ROM in the design exceed " + MAX_MEMORY_WORDS + " words in total");
+                    continue;
+                }
+                memoryWords += words;
             }
             List<Pin> ps;
             try {
