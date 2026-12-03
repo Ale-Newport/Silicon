@@ -24,6 +24,21 @@ class ObserverTest {
     }
 
     @Test
+    void hartIdAndSnoopedStoresToTheReservationGranule() {
+        long data = RAM + 0x2000;
+        Hart h = new Hart(32).reg(1, data).reg(2, 3);
+        h.cpu.setHartId(5);
+        assertEquals(5, h.csr(Csr.MHARTID));
+        h.code(lrW(3, 1), scW(4, 1, 2), lrW(3, 1), scW(5, 1, 2)).run(1);
+        h.cpu.snoopStore(data + 8, 4); // next granule: reservation kept
+        h.run(2);
+        assertEquals(0, h.x(4));
+        h.cpu.snoopStore(data + 7, 1); // same 8-byte granule: reservation lost
+        h.run(1);
+        assertEquals(1, h.x(5));
+    }
+
+    @Test
     void memoryObserverReportsPhysicalDataAccesses() {
         long data = RAM + 0x2000;
         Hart h = new Hart(32).reg(1, data).reg(2, 3);

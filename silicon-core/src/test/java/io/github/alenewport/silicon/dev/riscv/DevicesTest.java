@@ -63,6 +63,25 @@ class DevicesTest {
         assertEquals(0, clint.mtime());
     }
 
+    @Test
+    void clintHasPerHartMsipAndMtimecmp() {
+        List<Boolean> s1 = new ArrayList<>(), t0 = new ArrayList<>(), t1 = new ArrayList<>();
+        Clint c = new Clint(new Clint.Line[] {l -> { }, s1::add}, new Clint.Line[] {t0::add, t1::add});
+        assertEquals(2, c.harts());
+        c.write(Clint.MSIP + 4, 4, 1);
+        assertTrue(s1.getLast());
+        assertEquals(0, c.read(Clint.MSIP, 4));
+        assertEquals(1, c.read(Clint.MSIP + 4, 4));
+        c.write(Clint.MTIMECMP + 8, 8, 50);
+        assertEquals(-1, c.cyclesUntilTimer(0));
+        assertEquals(50, c.cyclesUntilTimer(1));
+        c.tick(50);
+        assertTrue(t1.getLast());
+        assertFalse(t0.getLast());
+        assertThrows(MemoryAccessException.class, () -> c.read(Clint.MSIP + 8, 4));
+        assertThrows(MemoryAccessException.class, () -> c.read(Clint.MTIMECMP + 16, 8));
+    }
+
     // ---- UART ----
 
     @Test

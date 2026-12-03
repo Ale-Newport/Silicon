@@ -82,6 +82,7 @@ public final class RiscvCpu implements Cpu, Stateful {
     private boolean memWrite;
     private boolean reservationValid;
     private long reservationAddr;
+    private int hartId;
 
     // CSR state.
     private long mstatus, medeleg, mideleg, mie, mtvec, mscratch, mepc, mcause, mtval;
@@ -191,6 +192,21 @@ public final class RiscvCpu implements Cpu, Stateful {
         mip = machine ? mip | MEIP : mip & ~MEIP;
         seipExternal = supervisor;
         updateSeip();
+    }
+
+    /** The value mhartid reads (0 unless a multi-hart machine numbers its harts); configuration, not state. */
+    public void setHartId(int id) { hartId = id; }
+
+    public int hartId() { return hartId; }
+
+    /**
+     * Tells this hart that another agent stored to {@code [pa, pa + size)}. A store touching the
+     * aligned 8-byte reservation granule of an outstanding LR invalidates it, so the matching SC fails.
+     */
+    public void snoopStore(long pa, int size) {
+        long granule = reservationAddr & ~7L;
+        if (reservationValid && Long.compareUnsigned(pa, granule + 8) < 0 && Long.compareUnsigned(granule, pa + size) < 0)
+            reservationValid = false;
     }
 
     /** Sets the single trap listener (null removes it). */
@@ -533,8 +549,9 @@ public final class RiscvCpu implements Cpu, Stateful {
     }
 
     /**
-     * A extension for a single hart: aq/rl are ignored (execution is sequentially consistent). The
-     * reservation is one physical address, cleared by every SC and by trap entry.
+     * A extension: aq/rl are ignored (execution is sequentially consistent). The reservation is one
+     * physical address, cleared by every SC, by trap entry and by another hart's store to its 8-byte
+     * granule ({@link #snoopStore}).
      */
     private void atomic(int inst, int rd, int f3, int rs1, int rs2) {
         if (f3 != 2 && (f3 != 3 || rv32)) throw illegal(inst);
@@ -689,7 +706,8 @@ public final class RiscvCpu implements Cpu, Stateful {
             case SIE -> mie & mideleg;
             case STVEC -> stvec;
             case SCOUNTEREN -> scounteren;
-            case SENVCFG, MENVCFG, MCONFIGPTR, MVENDORID, MARCHID, MIMPID, MHARTID, MCOUNTINHIBIT -> 0;
+            case SENVCFG, MENVCFG, MCONFIGPTR, MVENDORID, MARCHID, MIMPID, MCOUNTINHIBIT -> 0;
+            case MHARTID -> hartId;
             case SSCRATCH -> sscratch;
             case SEPC -> sepc;
             case SCAUSE -> scause;
