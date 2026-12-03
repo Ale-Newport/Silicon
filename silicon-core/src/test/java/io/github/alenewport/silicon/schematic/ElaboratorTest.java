@@ -194,4 +194,16 @@ class ElaboratorTest {
         assertTrue(e.diagnostics().stream().anyMatch(d -> d.partId().equals("u1") && d.message().contains("two ports are named 'a'")),
                 e.diagnostics().toString());
     }
+
+    @Test
+    void subcircuitWithABadPortWidthIsADiagnosticNotACrash() {
+        Project p = new Project("wide");
+        Schematic top = p.addCircuit(new Schematic("top"));
+        Schematic child = p.addCircuit(new Schematic("child"));
+        child.add(new Part("i", PartLibrary.PIN_IN, new Point(0, 0)).set("width", 999));
+        top.add(new Part("u1", PartLibrary.SUB, new Point(10, 0)).set("circuit", "child"));
+        Elaboration e = Elaborator.elaborate(p);
+        assertTrue(e.diagnostics().stream().anyMatch(d -> d.partId().equals("u1") && d.message().contains("Bit width")),
+                e.diagnostics().toString());
+    }
 }
