@@ -49,7 +49,7 @@ final class Ast {
 
     sealed interface Init permits ExprInit, ListInit { Pos pos(); }
 
-    record ExprInit(Expr expr) implements Init { public Pos pos() { return expr.pos; } }
+    record ExprInit(Expr expr) implements Init { @Override public Pos pos() { return expr.pos; } }
 
     record ListInit(Pos pos, List<Init> items) implements Init { }
 
@@ -87,7 +87,7 @@ final class Ast {
 
         Case(Pos pos, Expr value) { this.pos = pos; this.value = value; }
 
-        public Pos pos() { return pos; }
+        @Override public Pos pos() { return pos; }
     }
 
     record Asm(Pos pos, String text) implements Stmt { }
