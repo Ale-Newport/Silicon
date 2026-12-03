@@ -248,7 +248,7 @@ public final class IsaLoader {
                 }
             }
             if ((role == Role.PC || role == Role.SP) && width != addressWidth)
-                err(r.members().get("width"), "the " + roleText + " register must be addressWidth (" + addressWidth + ") bits wide");
+                err(r.members().getOrDefault("width", rn), "the " + roleText + " register must be addressWidth (" + addressWidth + ") bits wide");
             for (Register o : out)
                 if (role != Role.NONE && o.role() == role) err(rn, "only one register may have role \"" + roleText + "\"");
             Map<String, Integer> flags = new LinkedHashMap<>();

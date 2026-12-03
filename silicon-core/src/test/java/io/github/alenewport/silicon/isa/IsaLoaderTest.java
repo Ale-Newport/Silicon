@@ -50,6 +50,8 @@ class IsaLoaderTest {
         assertTrue(errors(typo).stream().anyMatch(d -> d.message().contains("missing \"addressWidth\"")));
         String noPc = OK.replace("\"role\": \"pc\"", "\"role\": \"sp\"");
         assertTrue(errors(noPc).stream().anyMatch(d -> d.message().contains("role \"pc\"")));
+        String noWidth = OK.replace("{ \"name\": \"PC\", \"width\": 16,", "{ \"name\": \"PC\",");
+        expect(noWidth, "{ \"name\": \"PC\"", "the pc register must be addressWidth");
         expect(OK.replace("\"wordSize\": 16", "\"wordSize\": 12"), "\"wordSize\": 12", 12, "wordSize must be 4, 8, 16, 32 or 64");
         expect(OK.replace("\"cells\": 65536", "\"cells\": 70000"), "70000", "16-bit addresses reach only 65536");
     }
