@@ -31,7 +31,7 @@ import javax.imageio.ImageIO;
  * where the scripted pointer is.
  */
 final class Demo {
-    static final List<String> SCRIPTS = List.of("gates", "full-adder", "counter", "computer");
+    static final List<String> SCRIPTS = List.of("gates", "full-adder", "counter", "computer", "perf-lab");
     static final int WIDTH = 1280, HEIGHT = 800, FPS = 15;
 
     private final MainWindow win;
@@ -74,6 +74,7 @@ final class Demo {
                 case "full-adder" -> fullAdder();
                 case "counter" -> counter();
                 case "computer" -> computer();
+                case "perf-lab" -> perfLab();
                 default -> throw new IllegalArgumentException(script);
             }
             System.out.println("Wrote " + frameNo + " frames to " + out.toAbsolutePath());
@@ -238,6 +239,29 @@ final class Demo {
             hold(0.4);
         }
         hold(1.5);
+    }
+
+    /** Runs a workload in the Performance Lab, shows its pipeline diagram and caches, then sweeps the L1D size. */
+    private void perfLab() throws Exception {
+        PerfLabTab lab = fx(() -> win.pages().openLab());
+        hold(0.8);
+        clickNode(lab.runButton());
+        for (int i = 0; i < 30 * FPS && fx(() -> lab.lab().state().busy()); i++) hold(0.1);
+        hold(1);
+        for (String page : List.of("Pipeline Diagram", "Cache State", "Results")) {
+            fx(() -> {
+                lab.showPage(page);
+                return null;
+            });
+            hold(1.2);
+        }
+        fx(() -> {
+            lab.selectSweep("L1D size");
+            return null;
+        });
+        clickNode(lab.sweepButton());
+        for (int i = 0; i < 60 * FPS && fx(() -> lab.lab().state().busy()); i++) hold(0.1);
+        hold(2);
     }
 
     // ---- actions -------------------------------------------------------------------------------
