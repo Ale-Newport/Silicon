@@ -37,6 +37,25 @@ final class Hart {
 
     long x(int i) { return cpu.reg(i); }
 
+    long csr(int addr) { return cpu.readCsr(addr); }
+
+    Hart csr(int addr, long v) {
+        cpu.writeCsr(addr, v);
+        return this;
+    }
+
+    /** Drops from M-mode to {@code priv} at {@code target} by executing an MRET placed high in RAM. */
+    Hart enter(int priv, long target) {
+        long trampoline = RAM + 0xF_F000;
+        code(trampoline, Asm.MRET);
+        csr(Csr.MSTATUS, (csr(Csr.MSTATUS) & ~Csr.MPP) | (long) priv << Csr.MPP_SHIFT);
+        csr(Csr.MEPC, target);
+        cpu.setPc(trampoline);
+        cpu.step();
+        if (cpu.privilege() != priv || cpu.pc() != target) throw new IllegalStateException("mret did not enter mode " + priv);
+        return this;
+    }
+
     /** Runs a single instruction with the given operands in x1 and x2, result in x3. */
     static long exec(int xlen, int inst, long a, long b) {
         return new Hart(xlen).code(inst).reg(1, a).reg(2, b).run(1).x(3);
