@@ -62,7 +62,11 @@ final class SimCommand implements Callable<Integer> {
                 System.err.println("error: no input named '" + in.getKey() + "'");
                 return 2;
             }
-            target.set(sim, PartLibrary.parseLong(in.getValue()));
+            try {
+                target.set(sim, PartLibrary.parseLong(in.getValue()));
+            } catch (IllegalArgumentException ex) {
+                throw new SiliconCli.Failure("--set " + in.getKey() + "=" + in.getValue() + ": " + ex.getMessage(), 2);
+            }
         }
         VcdWriter w = null;
         Writer file = null;

@@ -53,6 +53,7 @@ class SimCommandTest {
         assertTrue(r2.out.matches("(?s).*y \\(y\\)\\s+0\\b.*"), r2.out);
 
         assertEquals(2, run("sim", file.toString(), "--set", "nope=1").code);
+        assertEquals(2, run("sim", file.toString(), "--set", "a=xyz").code, "malformed number");
     }
 
     @Test
