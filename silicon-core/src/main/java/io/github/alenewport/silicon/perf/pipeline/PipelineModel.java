@@ -23,7 +23,7 @@ import java.util.Objects;
  * <p>Give each model its own predictor, BTB and hierarchy: they are trained and counted as the
  * model consumes the trace.
  */
-public abstract sealed class PipelineModel implements ExecutionListener permits InOrderPipeline {
+public abstract sealed class PipelineModel implements ExecutionListener permits InOrderPipeline, SuperscalarPipeline, OutOfOrderPipeline {
     /** How the front end learned the next PC after an instruction. */
     public enum Redirect {
         /** Sequential, as predicted. */
