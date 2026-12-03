@@ -12,6 +12,7 @@ import io.github.alenewport.silicon.schematic.Project;
 import io.github.alenewport.silicon.schematic.ProjectIO;
 import io.github.alenewport.silicon.schematic.Schematic;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +44,19 @@ class ChallengesTest {
         assertEquals(12, ids.size());
         assertEquals("not-from-nand", Challenges.all().getFirst().id(), "gates come first");
         assertInstanceOf(ProgramChallenge.class, Challenges.all().getLast(), "programs come last");
+    }
+
+    @Test
+    void referenceCircuitsShowNoWarningsInTheEditor() {
+        try (SimEngine engine = new SimEngine()) {
+            for (Challenges.Challenge c : Challenges.all())
+                if (c instanceof CircuitChallenge cc) {
+                    Project p = cc.reference().get();
+                    engine.load(ProjectIO.toJson(p), p.mainCircuit(), 1);
+                    engine.sync();
+                    assertEquals(List.of(), engine.frame().diagnostics(), c.id());
+                }
+        }
     }
 
     @Test

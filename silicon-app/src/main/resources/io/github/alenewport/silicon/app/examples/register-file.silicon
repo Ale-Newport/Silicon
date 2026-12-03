@@ -231,6 +231,12 @@
           }
         },
         {
+          "id": "ground0",
+          "type": "GROUND",
+          "x": 30,
+          "y": 4
+        },
+        {
           "id": "show0",
           "type": "PROBE",
           "x": 40,
@@ -304,6 +310,12 @@
             "label": "r1",
             "width": "8"
           }
+        },
+        {
+          "id": "ground1",
+          "type": "GROUND",
+          "x": 30,
+          "y": 14
         },
         {
           "id": "show1",
@@ -381,6 +393,12 @@
           }
         },
         {
+          "id": "ground2",
+          "type": "GROUND",
+          "x": 30,
+          "y": 24
+        },
+        {
           "id": "show2",
           "type": "PROBE",
           "x": 40,
@@ -454,6 +472,12 @@
             "label": "r3",
             "width": "8"
           }
+        },
+        {
+          "id": "ground3",
+          "type": "GROUND",
+          "x": 30,
+          "y": 34
         },
         {
           "id": "show3",
@@ -579,7 +603,7 @@
       "notes": [
         {
           "x": 0,
-          "y": 22,
+          "y": 40,
           "text": "Tunnels with the same label are connected. The decoder turns waddr and we into one write enable per register."
         }
       ]

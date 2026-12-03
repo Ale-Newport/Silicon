@@ -504,6 +504,7 @@ final class Challenges {
         place(s, new Part("gate_d", "AND", new Point(30, 24)).set("width", 4), "in0=d", "in1=mask", "out=next");
         place(s, new Part("write_en", "OR", new Point(30, 34)), "in0=load", "in1=clr", "out=write");
         place(s, new Part("reg", "DFF", new Point(42, 24)).set("width", 4), "D=next", "CLK=clk", "EN=write", "Q=q");
+        s.add(new Part("no_reset", "GROUND", new Point(44, 28)));
         return p;
     }
 
@@ -515,6 +516,7 @@ final class Challenges {
         place(s, new Part("zero", "CONST", new Point(8, 30)).set("value", "0x0"), "out=zero");
         place(s, new Part("inc", "ADDER", new Point(18, 24)).set("width", 4), "a=q", "b=one", "cin=zero", "sum=next");
         place(s, new Part("count", "DFF", new Point(32, 24)).set("width", 4), "D=next", "CLK=clk", "EN=en", "Q=q");
+        s.add(new Part("no_reset", "GROUND", new Point(34, 28)));
         return p;
     }
 
