@@ -48,6 +48,14 @@ final class TestIsas {
         return IsaLoader.load(machine("little", tInstruction(semantics)));
     }
 
+    /** Assembles {@code source} into a fresh CPU reset at address 0. */
+    static IsaCpu cpu(IsaSpec spec, String source) {
+        IsaCpu cpu = new IsaCpu(spec);
+        cpu.load(Assembler.assembleOrThrow(spec, source));
+        cpu.reset(0);
+        return cpu;
+    }
+
     /** Asserts there is an error containing {@code text} at exactly line/column. */
     static void assertDiag(List<Diagnostic> ds, int line, int col, String text) {
         for (Diagnostic d : ds)
