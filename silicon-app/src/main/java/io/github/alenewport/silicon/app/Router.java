@@ -26,6 +26,7 @@ final class Router {
         if (from.equals(to)) return null;
         int x0 = Math.min(from.x(), to.x()) - MARGIN, y0 = Math.min(from.y(), to.y()) - MARGIN;
         int w = Math.abs(from.x() - to.x()) + 2 * MARGIN + 1, h = Math.abs(from.y() - to.y()) + 2 * MARGIN + 1;
+        if ((long) w * h > 4L * MAX_EXPANSIONS) return null; // too far apart to search; the caller draws an L
         int cells = w * h;
         // Per point: 0 free, 1 blocked, 2 crossable straight only (on a wire, perpendicular to it).
         byte[] blocked = new byte[cells];

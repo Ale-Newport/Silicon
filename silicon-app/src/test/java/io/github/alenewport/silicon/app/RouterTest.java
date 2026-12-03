@@ -63,6 +63,12 @@ class RouterTest {
     }
 
     @Test
+    void endsTooFarApartAreNotSearched() {
+        assertNull(Router.route(new Point(0, 0), new Point(100_000, 100_000), List.of(), List.of()), "no grid is allocated; the caller draws an L");
+        assertNotNull(Router.route(new Point(0, 0), new Point(60, 40), List.of(), List.of()));
+    }
+
+    @Test
     void lShapesAndWireSplitting() {
         assertEquals(List.of(new Point(0, 0), new Point(5, 0), new Point(5, 3)), Router.lShape(new Point(0, 0), new Point(5, 3), true));
         assertEquals(List.of(new Point(0, 0), new Point(0, 3), new Point(5, 3)), Router.lShape(new Point(0, 0), new Point(5, 3), false));
