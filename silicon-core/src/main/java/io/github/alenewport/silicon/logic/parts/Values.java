@@ -1,0 +1,29 @@
+package io.github.alenewport.silicon.logic.parts;
+
+import io.github.alenewport.silicon.logic.Value;
+
+/** Four-state helpers shared by the library parts. */
+final class Values {
+    private Values() { }
+
+    /**
+     * The value that is certain when the true value is either {@code a} or {@code b}: bits where
+     * both are known and equal keep that bit, all others become X.
+     */
+    static Value merge(Value a, Value b) {
+        long same = ~a.unk() & ~b.unk() & ~(a.val() ^ b.val());
+        return Value.raw(a.width(), a.val() & same | ~same, ~same);
+    }
+
+    /** True when select value {@code index} is consistent with the known bits of {@code sel}. */
+    static boolean candidate(Value sel, long index) {
+        long known = ~sel.unk();
+        return ((index ^ sel.val()) & known & Value.mask(sel.width())) == 0;
+    }
+
+    /** True when any value has an X or Z bit. */
+    static boolean anyUnknown(Value... vs) {
+        for (Value v : vs) if (!v.isFullyKnown()) return true;
+        return false;
+    }
+}
