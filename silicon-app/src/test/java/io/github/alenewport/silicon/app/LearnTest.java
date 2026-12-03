@@ -31,8 +31,7 @@ class LearnTest {
         Path dir = Files.createTempDirectory("silicon-learn-test");
         settings = Settings.isolated(dir.resolve("data"));
         win = new MainWindow(stage, settings);
-        win.show();
-        stage.toFront();
+        UiTestSupport.show(win);
     }
 
     @AfterEach
@@ -54,7 +53,7 @@ class LearnTest {
 
     private static void waitFor(String what, Supplier<Boolean> cond) {
         try {
-            WaitForAsyncUtils.waitFor(15, TimeUnit.SECONDS, () -> cond.get());
+            WaitForAsyncUtils.waitFor(UiTestSupport.TIMEOUT_SECONDS, TimeUnit.SECONDS, () -> cond.get());
         } catch (Exception e) {
             fail("timed out waiting for " + what);
         }

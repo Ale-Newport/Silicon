@@ -29,7 +29,10 @@ import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
 import org.testfx.util.WaitForAsyncUtils;
 
-/** Drives the real window with the mouse and keyboard: build, wire, simulate, undo, save and open. */
+/**
+ * Drives the real window with the mouse and keyboard: build, wire, simulate, undo, save and open. Keys are
+ * fired at the focused node, except in the text field test, which types through the OS.
+ */
 @ExtendWith(ApplicationExtension.class)
 class EditorWorkflowTest {
     private MainWindow win;
@@ -42,8 +45,7 @@ class EditorWorkflowTest {
         dir = Files.createTempDirectory("silicon-gui-test");
         settings = Settings.isolated(dir.resolve("data"));
         win = new MainWindow(stage, settings);
-        win.show();
-        stage.toFront();
+        UiTestSupport.show(win);
     }
 
     @AfterEach
@@ -66,27 +68,38 @@ class EditorWorkflowTest {
 
     private static void waitFor(String what, Supplier<Boolean> cond) {
         try {
-            WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> cond.get());
+            WaitForAsyncUtils.waitFor(UiTestSupport.TIMEOUT_SECONDS, TimeUnit.SECONDS, () -> cond.get());
         } catch (Exception e) {
             fail("timed out waiting for " + what);
         }
     }
 
-    /** Replaces the focused field's text by typing. Typing needs a focused window, which the OS may grant late. */
+    /** Replaces the focused field's text by typing through the OS. Typing needs a focused window, which the OS may grant late. */
     private void typeInto(FxRobot r, String text) {
         r.interact(() -> { win.stage().toFront(); win.stage().requestFocus(); });
         waitFor("the editor window to gain keyboard focus", () -> win.stage().isFocused());
         r.push(KeyCode.SHORTCUT, KeyCode.A).write(text);
     }
 
+    /** Presses a key at the focused node, as the OS would deliver it to the window. */
+    private void key(FxRobot r, KeyCode code, boolean shortcut, boolean shift) {
+        r.interact(() -> UiTestSupport.press(win.stage().getScene(), code, shortcut, shift));
+    }
+
     private CircuitCanvas canvas() { return win.activeTab().canvas; }
 
-    private Point2D screen(FxRobot r, double gx, double gy) { return fx(r, () -> canvas().screenPoint(gx, gy)); }
+    /** The screen point of a grid point, checked to be inside the visible canvas so that a click there hits it. */
+    private Point2D screen(FxRobot r, double gx, double gy) {
+        return fx(r, () -> UiTestSupport.inside(canvas(), canvas().screenPoint(gx, gy), "grid point (" + gx + ", " + gy + ")"));
+    }
 
     /** Searches the palette, clicks the entry, then clicks the sheet. Returns the new part. */
     private Part placeFromPalette(FxRobot r, String search, String name, int gx, int gy) {
         r.clickOn(win.palette().searchField());
-        typeInto(r, search);
+        r.interact(() -> {
+            win.palette().searchField().selectAll();
+            UiTestSupport.typeOn(win.palette().searchField(), search);
+        });
         Node cell = fx(r, () -> win.palette().lookupAll(".tree-cell").stream()
                 .filter(n -> n instanceof TreeCell<?> c && name.equals(c.getText())).findFirst().orElse(null));
         assertNotNull(cell, "palette shows " + name);
@@ -117,10 +130,8 @@ class EditorWorkflowTest {
 
     @Test
     void buildAnAndGateFromThePaletteWireItAndSimulate(FxRobot r) {
-        r.interact(() -> {
-            win.newProject();
-            canvas().setView(22, 12, 3);
-        });
+        r.interact(win::newProject); // also fits the view, once the events it queues have run
+        r.interact(() -> canvas().setView(20, 13, 4)); // every part and wire below is in view on a 1000x700 window
         Part sw1 = placeFromPalette(r, "switch", "Switch", 2, 0);
         Part sw2 = placeFromPalette(r, "switch", "Switch", 2, 7);
         Part and = placeFromPalette(r, "and", "AND gate", 14, 4);
@@ -154,22 +165,22 @@ class EditorWorkflowTest {
         Point moved = fx(r, () -> canvas().sheet().part(p.id()).position());
         assertNotEquals(before, moved, "dragging moves the part");
 
-        r.clickOn(screen(r, -20, -20));
-        r.push(KeyCode.SHORTCUT, KeyCode.Z);
+        r.clickOn(screen(r, 10, 10)); // empty sheet
+        key(r, KeyCode.Z, true, false);
         assertEquals(before, fx(r, () -> canvas().sheet().part(p.id()).position()), "undo the move");
-        r.push(KeyCode.SHORTCUT, KeyCode.Z);
+        key(r, KeyCode.Z, true, false);
         assertTrue(fx(r, () -> canvas().sheet().parts().isEmpty()), "undo the placement");
-        r.push(KeyCode.SHORTCUT, KeyCode.SHIFT, KeyCode.Z);
-        r.push(KeyCode.SHORTCUT, KeyCode.SHIFT, KeyCode.Z);
+        key(r, KeyCode.Z, true, true);
+        key(r, KeyCode.Z, true, true);
         assertEquals(moved, fx(r, () -> canvas().sheet().part(p.id()).position()), "redo both");
 
         r.interact(() -> canvas().select(p.id()));
         r.clickOn(bodyCentre(r, fx(r, () -> canvas().sheet().part(p.id()))));
-        r.push(KeyCode.R);
+        key(r, KeyCode.R, false, false);
         assertEquals(io.github.alenewport.silicon.schematic.Rotation.R90, fx(r, () -> canvas().sheet().part(p.id()).rotation()));
-        r.push(KeyCode.DELETE);
+        key(r, KeyCode.DELETE, false, false);
         assertTrue(fx(r, () -> canvas().sheet().parts().isEmpty()), "delete key");
-        r.push(KeyCode.SHORTCUT, KeyCode.Z);
+        key(r, KeyCode.Z, true, false);
         assertEquals(1, (int) fx(r, () -> canvas().sheet().parts().size()));
     }
 
@@ -203,15 +214,15 @@ class EditorWorkflowTest {
         Part p = placeFromPalette(r, "not", "NOT gate", 0, 0);
         r.sleep(700); // a quick second click on the same spot would be a double-click (focuses the inspector)
         r.clickOn(bodyCentre(r, p));
-        r.push(KeyCode.SHORTCUT, KeyCode.C);
+        key(r, KeyCode.C, true, false);
         assertTrue(fx(r, win::statusText).startsWith("Copied 1"), fx(r, win::statusText) + " focus=" + fx(r, () -> win.stage().getScene().getFocusOwner())
                 + " sel=" + fx(r, () -> canvas().selParts));
-        r.push(KeyCode.SHORTCUT, KeyCode.V);
+        key(r, KeyCode.V, true, false);
         assertEquals(2, (int) fx(r, () -> canvas().sheet().parts().size()), "pasted a copy: " + fx(r, win::statusText));
-        r.push(KeyCode.SHORTCUT, KeyCode.D);
+        key(r, KeyCode.D, true, false);
         assertEquals(3, (int) fx(r, () -> canvas().sheet().parts().size()), "duplicated");
         r.clickOn(win.palette().searchField());
-        typeInto(r, "rm");
+        typeInto(r, "rm"); // real typing through the OS: the keys must reach the text field, not the editor
         assertEquals("rm", fx(r, () -> win.palette().searchField().getText()));
         assertTrue(fx(r, () -> canvas().sheet().parts().stream().allMatch(x -> x.rotation() == io.github.alenewport.silicon.schematic.Rotation.R0)),
                 "typing R in a text field does not rotate parts");

@@ -9,10 +9,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
-import javafx.event.Event;
-import javafx.scene.Node;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -36,7 +32,7 @@ class ComputerAndLabUiTest {
         System.setProperty("silicon.inWindowMenu", "true");
         settings = Settings.isolated(Files.createTempDirectory("silicon-computer-test").resolve("data"));
         win = new MainWindow(stage, settings);
-        win.show();
+        UiTestSupport.show(win);
     }
 
     @AfterEach
@@ -60,15 +56,6 @@ class ComputerAndLabUiTest {
         }
     }
 
-    private static void typeOn(Node n, String text) {
-        for (char c : text.toCharArray()) {
-            if (c == '\n') {
-                Event.fireEvent(n, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
-                Event.fireEvent(n, new KeyEvent(KeyEvent.KEY_RELEASED, "", "", KeyCode.ENTER, false, false, false, false));
-            } else Event.fireEvent(n, new KeyEvent(KeyEvent.KEY_TYPED, String.valueOf(c), "", KeyCode.UNDEFINED, false, false, false, false));
-        }
-    }
-
     @Test
     void bootsToThePromptTakesKeyboardAndSerialInputAndTravelsBack(FxRobot r) {
         ComputerTab c = fx(r, () -> { // the welcome page entry
@@ -82,9 +69,9 @@ class ComputerAndLabUiTest {
         assertFalse(fx(r, () -> win.pages().showingMain()));
         waitFor("the shell prompt", () -> fx(r, () -> c.terminal().getText().endsWith("$ ")));
 
-        r.interact(() -> typeOn(c.screen(), "ls\n")); // the guest keyboard
+        r.interact(() -> UiTestSupport.typeOn(c.screen(), "ls\n")); // the guest keyboard
         waitFor("ls output", () -> fx(r, () -> c.terminal().getText().contains("readme.txt") && c.terminal().getText().endsWith("$ ")));
-        r.interact(() -> typeOn(c.terminal(), "hello ui\n")); // the serial port
+        r.interact(() -> UiTestSupport.typeOn(c.terminal(), "hello ui\n")); // the serial port
         waitFor("hello output", () -> fx(r, () -> c.terminal().getText().contains("argv[1] = ui")));
 
         r.interact(() -> c.runButton().fire());
