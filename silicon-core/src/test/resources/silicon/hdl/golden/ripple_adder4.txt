@@ -1,0 +1,2 @@
+9 + 8 + 1 = 18 (cout=1 sum=2)
+PASS: 512 vectors

@@ -1,0 +1,9 @@
+mux2 s=0 y=aa
+mux2 s=1 y=a5
+mux2 s=x y=1010xxxx (bits that agree survive)
+mux4 s=0 y=10 narrow=0001
+mux4 s=1 y=21 narrow=0010
+mux4 s=2 y=32 narrow=0100
+mux4 s=3 y=43 narrow=1000
+mux4 s=z1 y=xx
+PASS
