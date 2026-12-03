@@ -51,6 +51,26 @@ class ElaboratorTest {
     }
 
     @Test
+    void longInverterChainElaboratesQuickly() {
+        int n = 20_001;  // odd, so the output is the inverted input
+        Project p = new Project("chain");
+        Schematic s = p.addCircuit(new Schematic("chain"));
+        s.add(new Part("in", PartLibrary.PIN_IN, new Point(-12, 0)).set("label", "in"));  // pin at (-10, 0)
+        s.wire(-10, 0, 0, 0);
+        for (int i = 0; i < n; i++) {
+            s.add(new Part("g" + i, "NOT", new Point(10 * i, -1)));  // in (10i, 0), out (10i + 3, 0)
+            s.wire(10 * i + 3, 0, 10 * i + 10, 0);
+        }
+        s.add(new Part("out", PartLibrary.PIN_OUT, new Point(10 * n, 0)).set("label", "out"));
+        Elaboration e = assertTimeoutPreemptively(java.time.Duration.ofSeconds(20), () -> Elaborator.elaborate(p));
+        assertEquals(java.util.List.of(), e.diagnostics());
+        Simulator sim = new Simulator(e.netlist());
+        e.inputs().get("in").set(sim, 0);
+        sim.settle();
+        assertEquals(Value.of(true), ((Probe) e.component("out")).value(), "odd number of inverters");
+    }
+
+    @Test
     void fullAdderFromTwoHalfAdderSubcircuits() {
         Project p = new Project("fa");
         Schematic top = p.addCircuit(new Schematic("full"));

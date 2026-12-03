@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Turns a schematic hierarchy into a flat {@link Netlist}.
@@ -102,9 +103,19 @@ public final class Elaborator {
         // 2. Union-find over points.
         int[] parent = new int[points.size()];
         for (int i = 0; i < parent.length; i++) parent[i] = i;
+        // Index points by column and row so each wire finds the points on it in O(log n + hits).
+        Map<Integer, TreeMap<Integer, Integer>> byX = new HashMap<>(), byY = new HashMap<>();
+        for (int i = 0; i < points.size(); i++) {
+            Point p = points.get(i);
+            byX.computeIfAbsent(p.x(), k -> new TreeMap<>()).put(p.y(), i);
+            byY.computeIfAbsent(p.y(), k -> new TreeMap<>()).put(p.x(), i);
+        }
         for (Wire w : s.wires()) {
             int a = ids.get(w.a());
-            for (int i = 0; i < points.size(); i++) if (w.contains(points.get(i))) union(parent, a, i);
+            boolean vertical = w.a().x() == w.b().x();
+            TreeMap<Integer, Integer> line = vertical ? byX.get(w.a().x()) : byY.get(w.a().y());
+            int from = vertical ? w.a().y() : w.a().x(), to = vertical ? w.b().y() : w.b().x();
+            for (int i : line.subMap(Math.min(from, to), true, Math.max(from, to), true).values()) union(parent, a, i);
         }
         Map<String, Integer> tunnels = new HashMap<>();
         for (PinRef r : pins)
