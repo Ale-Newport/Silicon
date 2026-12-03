@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Silicon — a virtual computer architecture lab</title>
+<meta name="description" content="Build a computer from logic gates up: four-state logic simulator, visual circuit editor, custom and RISC-V CPUs, assembler, compiler, HDL, GPU and a guest operating system. Open source, Java.">
+<meta property="og:title" content="Silicon — a virtual computer architecture lab">
+<meta property="og:description" content="From logic gates to a booting operating system, in one open-source desktop app.">
+<meta property="og:image" content="https://ale-newport.github.io/Silicon/assets/social.png">
+<style>
+  :root {
+    --bg: #0e1116; --panel: #161b22; --line: #2a313c; --text: #e6edf3; --muted: #9aa7b4;
+    --accent: #4fd1a5; --accent2: #7aa2ff; --radius: 12px;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #fbfbfc; --panel: #ffffff; --line: #dde2e8; --text: #15191f; --muted: #57606a; --accent: #0f8a63; --accent2: #3a5fd0; color-scheme: light; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  a { color: var(--accent2); }
+  a:focus-visible, .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 72px 0 40px; }
+  h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1.1; margin: 0 0 16px; letter-spacing: -0.02em; }
+  h1 span { color: var(--accent); }
+  .lede { font-size: 1.2rem; color: var(--muted); max-width: 720px; margin: 0 0 28px; }
+  .btn { display: inline-block; padding: 11px 20px; border-radius: 999px; text-decoration: none; font-weight: 600; margin: 0 10px 10px 0; border: 1px solid var(--line); color: var(--text); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #06120d; }
+  .hero-media { margin: 32px 0 8px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--panel); }
+  .hero-media img { display: block; width: 100%; height: auto; }
+  section { padding: 48px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 1.7rem; margin: 0 0 8px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  figure img { display: block; width: 100%; height: auto; }
+  figcaption { padding: 10px 14px; color: var(--muted); font-size: 0.9rem; }
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; overflow-x: auto; font-size: 0.9rem; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .stack { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .stack li { border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 0.9rem; color: var(--muted); }
+  footer { padding: 40px 0 60px; color: var(--muted); border-top: 1px solid var(--line); font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <h1>Build a computer<br><span>from the gate up.</span></h1>
+  <p class="lede">Silicon is an open-source desktop lab for computer architecture: draw circuits with a four-state logic
+    simulator, design CPUs, write assembly and a C-like language, describe hardware in a Verilog subset, and boot a small
+    operating system on a simulated RISC-V computer.</p>
+  <a class="btn primary" href="https://github.com/Ale-Newport/Silicon/releases/latest">Download</a>
+  <a class="btn" href="https://github.com/Ale-Newport/Silicon">Source on GitHub</a>
+  <a class="btn" href="https://github.com/Ale-Newport/Silicon/tree/main/docs">Documentation</a>
+  <div class="hero-media"><img src="assets/demo.gif" alt="Silicon editor: a half adder is wired from the palette and its LEDs react as switches toggle, then a 4-bit ripple counter counts in the timing diagram" width="1280" height="800"></div>
+</header>
+
+<main>
+<section class="wrap" aria-labelledby="layers">
+  <h2 id="layers">Every layer of the machine</h2>
+  <p class="sub">Each layer is a real, tested implementation you can open, run and inspect.</p>
+  <div class="grid">
+    <div class="card"><h3>Digital logic</h3><p>Deterministic event-driven simulation with 0/1/X/Z values, propagation delays, buses, hierarchy, switch-level MOSFETs and a compiled cycle mode.</p></div>
+    <div class="card"><h3>Circuit editor</h3><p>Place parts, route wires, build subcircuits, watch values live, probe signals in a timing view, undo everything.</p></div>
+    <div class="card"><h3>Building blocks</h3><p>ALUs, registers, counters, RAM/ROM, caches, MESI coherence, DRAM timing and memory-mapped devices.</p></div>
+    <div class="card"><h3>CPUs</h3><p>4-, 8- and 16-bit teaching CPUs from an ISA designer, and RV32/RV64 IMA RISC-V with privilege modes and virtual memory.</p></div>
+    <div class="card"><h3>Toolchain</h3><p>A two-pass RISC-V assembler, ELF linker and loader, disassembler, and SiliconC — a small C-inspired compiler with an optimizer.</p></div>
+    <div class="card"><h3>Hardware description</h3><p>A synthesizable Verilog subset with testbenches that turns modules into circuits you can simulate and view.</p></div>
+    <div class="card"><h3>GPU</h3><p>An educational GPU: command processor, rasterizer with depth buffer, shader bytecode and parallel compute units.</p></div>
+    <div class="card"><h3>SiliconOS</h3><p>Firmware, paging kernel, processes, a scheduler, syscalls, a filesystem, a shell and a tiny GUI — booting on the simulated computer.</p></div>
+    <div class="card"><h3>Debugging &amp; performance</h3><p>Breakpoints, watchpoints, deterministic reverse stepping, and a performance lab with pipeline, cache and branch-predictor models.</p></div>
+  </div>
+</section>
+
+<section class="wrap" aria-labelledby="shots">
+  <h2 id="shots">Screenshots</h2>
+  <p class="sub">Captured from the app itself.</p>
+  <div class="shots">
+    <figure><img src="assets/editor.png" alt="Circuit editor with part palette, schematic canvas and inspector" loading="lazy"><figcaption>Circuit editor</figcaption></figure>
+    <figure><img src="assets/timing.png" alt="Timing diagram of clock and counter signals" loading="lazy"><figcaption>Timing view</figcaption></figure>
+  </div>
+</section>
+
+<section class="wrap" aria-labelledby="start">
+  <h2 id="start">Get started</h2>
+  <p class="sub">Download a packaged build from <a href="https://github.com/Ale-Newport/Silicon/releases/latest">Releases</a> (each comes with SHA-256 checksums), or build from source with Git and JDK 17+ — Gradle fetches JDK 25 for you:</p>
+<pre><code>git clone https://github.com/Ale-Newport/Silicon.git
+cd Silicon
+./gradlew :silicon-app:run          # desktop app
+./gradlew :silicon-cli:installDist  # command-line tools in silicon-cli/build/install/silicon/bin</code></pre>
+  <ul class="stack" aria-label="Technology">
+    <li>Java 25</li><li>JavaFX</li><li>Gradle</li><li>JUnit 5 + jqwik</li><li>JMH</li><li>MIT license</li>
+  </ul>
+</section>
+</main>
+
+<footer class="wrap">
+  Silicon is MIT-licensed open source. Not affiliated with any hardware vendor. ·
+  <a href="https://github.com/Ale-Newport/Silicon/blob/main/CONTRIBUTING.md">Contribute</a> ·
+  <a href="https://github.com/Ale-Newport/Silicon/discussions">Discussions</a>
+</footer>
+</body>
+</html>
