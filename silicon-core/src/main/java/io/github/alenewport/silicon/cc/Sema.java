@@ -404,7 +404,7 @@ final class Sema {
             }
             case Member m -> {
                 AddrConst a = m.arrow ? addrConst(m.e) : lvalueConst(m.e);
-                yield a == null ? null : a.plus(m.field.offset());
+                yield a == null || m.field == null ? null : a.plus(m.field.offset());
             }
             default -> null;
         };
