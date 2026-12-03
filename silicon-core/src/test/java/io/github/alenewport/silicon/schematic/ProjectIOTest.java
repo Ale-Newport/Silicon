@@ -40,6 +40,16 @@ class ProjectIOTest {
         assertMessage("{\"format\":\"silicon-project\",\"version\":1,\"name\":\"a\",\"circuits\":[{\"name\":\"m\",\"parts\":[{\"id\":\"a\",\"type\":\"AND\",\"x\":1.5,\"y\":0}],\"wires\":[]}]}", "integer");
     }
 
+    @Test
+    void loadsManyPartsQuicklyAndStillRejectsDuplicateIds() {
+        StringBuilder json = new StringBuilder("{\"format\":\"silicon-project\",\"version\":1,\"name\":\"x\",\"circuits\":[{\"name\":\"m\",\"parts\":[");
+        for (int i = 0; i < 100_000; i++) json.append(i == 0 ? "" : ",").append("{\"id\":\"g").append(i).append("\",\"type\":\"AND\",\"x\":0,\"y\":0}");
+        json.append("],\"wires\":[]}]}");
+        Project p = assertTimeoutPreemptively(java.time.Duration.ofSeconds(20), () -> ProjectIO.fromJson(json.toString()));
+        assertEquals(100_000, p.circuit("m").parts().size());
+        assertMessage(json.toString().replace("\"g1\"", "\"g2\""), "duplicate part id g2");
+    }
+
     private static void assertMessage(String json, String fragment) {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> ProjectIO.fromJson(json));
         assertTrue(e.getMessage().contains(fragment), e.getMessage());
