@@ -3,6 +3,7 @@ package io.github.alenewport.silicon.app;
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.github.alenewport.silicon.cc.Pos;
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -185,5 +186,12 @@ class ToolchainTest {
         Toolchain.Build bad = build("bad.v", "module m(input a);\n  assign q = a;\nendmodule\n");
         assertFalse(bad.ok());
         assertEquals(2, bad.diagnostics().getFirst().line());
+    }
+
+    @Test
+    void unclosedVerilogCommentsScanInLinearTime() {
+        String v = "module m; endmodule\n" + "/* x\n".repeat(40_000); // 200 KB of unclosed comments
+        assertEquals(List.of("m"), assertTimeoutPreemptively(Duration.ofSeconds(2), () -> Toolchain.modules(v)));
+        assertEquals(List.of(), Toolchain.modules("/* module hidden;"), "an unclosed comment runs to the end");
     }
 }
