@@ -175,6 +175,9 @@ class RvCodegenTest {
         assertTrue(asm.contains("\tcall main\n\tli t0, 1048576\n\tsw a0, 0(t0)\n"), asm);
         assertTrue(asm.contains(".L__bss_start:") && asm.contains(".L__bss_end:"), asm);
         assertFalse(compile(SiliconC.Options.O1, "int main() { return 7; }").assembly().contains("_start"));
+        SiliconC.Result noMain = SiliconC.compile(Cc.sources("int f() { return 1; }"), SiliconC.Options.O0.withBareMetal(0x1000, 0x2000));
+        assertFalse(noMain.ok());
+        assertEquals("t0.sc:1:1: error: bare-metal mode needs a definition of 'main'", noMain.errors().getFirst().toString());
     }
 
     @Test
