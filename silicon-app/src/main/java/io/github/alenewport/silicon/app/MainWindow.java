@@ -596,8 +596,15 @@ final class MainWindow {
     /** After undo, redo or a cancelled drag replaced the project object. */
     void modelReverted() {
         for (EditorTab t : editorTabs()) if (!t.refresh()) editors.getTabs().remove(t.tab);
-        for (CodeTab c : codeTabs())
-            if (c.inProject() && doc.project().sources().stream().noneMatch(s -> s.name().equals(c.name()))) editors.getTabs().remove(c.tab);
+        for (CodeTab c : codeTabs()) {
+            if (!c.inProject()) continue;
+            Project.Source s = doc.project().sources().stream().filter(x -> x.name().equals(c.name())).findFirst().orElse(null);
+            if (s == null) editors.getTabs().remove(c.tab);
+            else if (!c.isDirty() && !s.text().equals(c.text())) { // show the restored text; never overwrite unsynced typing
+                c.area.replaceText(s.text());
+                c.markSaved(null);
+            }
+        }
         afterChange();
     }
 
@@ -629,6 +636,7 @@ final class MainWindow {
             return;
         }
         if (!pages.showingMain()) return;
+        syncSources(); // typing not yet copied into the project would otherwise be lost or go stale
         if (doc.undo()) {
             modelReverted();
             status("Undo");
@@ -645,6 +653,7 @@ final class MainWindow {
             return;
         }
         if (!pages.showingMain()) return;
+        syncSources(); // typing not yet copied into the project would otherwise be lost or go stale
         if (doc.redo()) {
             modelReverted();
             status("Redo");

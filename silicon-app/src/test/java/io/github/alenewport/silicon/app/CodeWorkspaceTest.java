@@ -250,4 +250,25 @@ class CodeWorkspaceTest {
         assertEquals(List.of("prog.s"), ProjectIO.load(project).sources().stream().map(s -> s.name()).toList(), "the project was saved");
         assertFalse(fx(r, () -> win.doc().isDirty()));
     }
+
+    @Test
+    void undoAndRedoKeepTypingInProjectSources(FxRobot r) {
+        r.interact(() -> {
+            win.newProject();
+            assertNull(win.newSource("prog.s"));
+        });
+        CodeTab c = fx(r, () -> win.activeCode());
+        String template = fx(r, c::text);
+        r.interact(() -> c.area.appendText("# typed\n"));
+        Button build = toolButton(r, c, "Build");
+        r.interact(build::requestFocus);
+        r.interact(win::undo);
+        assertEquals(template, fx(r, () -> win.doc().project().sources().getFirst().text()));
+        assertTrue(fx(r, () -> win.codeTabs().contains(c)), "the source still exists, so its tab stays");
+        assertEquals(template, fx(r, c::text), "the tab shows the restored text");
+        r.interact(win::redo);
+        assertEquals(template + "# typed\n", fx(r, () -> win.doc().project().sources().getFirst().text()));
+        assertEquals(template + "# typed\n", fx(r, c::text));
+        assertFalse(fx(r, c::isDirty));
+    }
 }
