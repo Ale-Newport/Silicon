@@ -132,13 +132,13 @@ public final class HdlTranslator {
                         if (d.init() == null || v == null) continue;
                         if (v.reg) {
                             if (!v.init.isZero()) throw cannot(d.pos(), "a non-zero initial value for '" + v.name + "' (registers power up as 0)");
-                        } else drive(v, d.init(), 0, d.pos());
+                        } else drive(v, d.init(), 0);
                     }
                     case ContAssign a -> {
                         int delay = a.delay() == null ? 0 : c.constSmall(a.delay(), "delay", 1_000_000_000);
                         if (delay < 0 || delay > 1000) throw cannot(a.delay().pos(), "a delay outside 0..1000");
                         int w = c.lvalue(a.lhs(), false).width();
-                        if (a.lhs() instanceof Id id) drive(c.var(id), a.rhs(), delay, a.pos());
+                        if (a.lhs() instanceof Id id) drive(c.var(id), a.rhs(), delay);
                         else {
                             int r = expr(a.rhs(), w);
                             if (delay > 0) {
@@ -164,7 +164,7 @@ public final class HdlTranslator {
         }
 
         /** Drives {@code target}'s net with {@code rhs}; the final part carries the assignment's delay. */
-        void drive(Var target, Expr rhs, int delay, Pos at) {
+        void drive(Var target, Expr rhs, int delay) {
             int w = target.width();
             Type t = c.type(rhs);
             int out = net(target);
@@ -389,9 +389,9 @@ public final class HdlTranslator {
             return switch (e) {
                 case Binary b -> "operator '" + b.op() + "'";
                 case Unary u -> "operator '" + u.op() + "'";
-                case Index ix -> "a bit-select of a parameter";
-                case Range r -> "a part-select of a parameter";
-                case Cond k -> "the conditional operator (only 'c ? x : 'bz' tri-states are supported)";
+                case Index _ -> "a bit-select of a parameter";
+                case Range _ -> "a part-select of a parameter";
+                case Cond _ -> "the conditional operator (only 'c ? x : 'bz' tri-states are supported)";
                 case SysCall s -> "system function " + s.name();
                 default -> "this expression";
             };
