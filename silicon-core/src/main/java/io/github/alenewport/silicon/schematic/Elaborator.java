@@ -73,7 +73,13 @@ public final class Elaborator {
         List<PinRef> pins = new ArrayList<>();
         Map<Part, PartType> types = new HashMap<>();
         for (Part p : s.parts()) {
-            PartType t = project.typeOf(p, lib);
+            PartType t;
+            try {
+                t = project.typeOf(p, lib);
+            } catch (IllegalArgumentException e) {
+                diag(path, p, "bad subcircuit: " + e.getMessage());
+                continue;
+            }
             if (t == null) {
                 diag(path, p, "unknown part type " + p.type() + (PartLibrary.SUB.equals(p.type()) ? " (missing circuit)" : ""));
                 continue;
