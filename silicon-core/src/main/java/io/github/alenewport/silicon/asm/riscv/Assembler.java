@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -39,6 +40,13 @@ public final class Assembler {
     public static final int MAX_SOURCE_CHARS = 64 << 20;
     private static final int MAX_STATEMENTS = 4_000_000, MAX_ERRORS = 100, MAX_MACRO_DEPTH = 64, MAX_EXPR_DEPTH = 200;
     private static final long MAX_ALIGN = 1 << 16;
+    /** Assembly rounds that may still turn out-of-range branches into long branches. */
+    private static final int MAX_RELAX_ROUNDS = 16;
+    /** GNU as and LLVM accept an immediate as the last operand of these R-type mnemonics. */
+    private static final Map<String, String> IMMEDIATE_FORMS = Map.ofEntries(Map.entry("add", "addi"), Map.entry("and", "andi"),
+            Map.entry("or", "ori"), Map.entry("xor", "xori"), Map.entry("slt", "slti"), Map.entry("sltu", "sltiu"),
+            Map.entry("sll", "slli"), Map.entry("srl", "srli"), Map.entry("sra", "srai"), Map.entry("addw", "addiw"),
+            Map.entry("sllw", "slliw"), Map.entry("srlw", "srliw"), Map.entry("sraw", "sraiw"));
     private static final Pattern LINE_MARKER = Pattern.compile("#\\s*(?:line\\s+)?(\\d{1,9})(?:\\s+\"((?:[^\"\\\\]|\\\\.)*)\")?(\\s+\\d+)*\\s*");
     private static final Pattern FIRST_WORD = Pattern.compile("\\s*(?:[\\w.$]+\\s*:\\s*)*([\\w.$]+).*", Pattern.DOTALL);
     private static final char LOCAL_MARK = '\u0002';
@@ -139,15 +147,22 @@ public final class Assembler {
     private final List<Diagnostic> errors = new ArrayList<>();
     private final Map<String, Macro> macros = new HashMap<>();
     private final Deque<Sec> sectionStack = new ArrayDeque<>();
+    /** Conditional branches (by emission order) assembled as an inverted branch over a {@code jal}. */
+    private final Set<Integer> longBranches;
+    /** Short branches found out of range in this round; non-empty means another round is needed. */
+    private final Set<Integer> tooFar = new HashSet<>();
+    private final boolean mayRelax;
     private Sec cur, prev;
     private Collect collecting;
-    private int statements, depth, tempCount, macroCount;
+    private int statements, depth, tempCount, macroCount, branches;
     private Loc loc;
 
-    private Assembler(String fileName, int xlen) {
+    private Assembler(String fileName, int xlen, Set<Integer> longBranches, boolean mayRelax) {
         if (xlen != 32 && xlen != 64) throw new IllegalArgumentException("xlen must be 32 or 64");
         this.fileName = fileName;
         this.xlen = xlen;
+        this.longBranches = longBranches;
+        this.mayRelax = mayRelax;
     }
 
     /**
@@ -156,7 +171,16 @@ public final class Assembler {
      * @throws AsmException with every diagnostic (file:line:col) if the source has errors
      */
     public static ObjectFile assemble(String fileName, String source, int xlen) {
-        return new Assembler(fileName, xlen).run(source);
+        // Like LLVM, a conditional branch to a label of the same section that is out of range becomes
+        // an inverted branch over "jal zero, target". Sizes are fixed in pass 1, so the source is
+        // assembled again with those branches widened until none is out of range (bounded rounds).
+        Set<Integer> longBranches = new HashSet<>();
+        for (int round = 1; ; round++) {
+            Assembler a = new Assembler(fileName, xlen, longBranches, round < MAX_RELAX_ROUNDS);
+            ObjectFile obj = a.run(source);
+            if (obj != null) return obj;
+            longBranches.addAll(a.tooFar);
+        }
     }
 
     // ---------------------------------------------------------------- driver
@@ -228,6 +252,7 @@ public final class Assembler {
                 error(d.loc, e.col, e.getMessage());
             }
         }
+        if (!tooFar.isEmpty()) return null;
         ObjectFile obj = build();
         if (!errors.isEmpty()) throw new AsmException(errors);
         return obj;
@@ -750,8 +775,25 @@ public final class Assembler {
     }
 
     private void branch(Op op, int rs1, int rs2, Imm target) {
-        int base = enc(op, 0, rs1, rs2);
-        code(1, (s, at) -> put(s, at, 4, Isa.withImmB(base, pcrel(target, s, at, Relocs.BRANCH, 13))));
+        int index = branches++, base = enc(op, 0, rs1, rs2);
+        if (longBranches.contains(index)) {
+            int inverted = base ^ 1 << 12, jal = enc(Isa.op("jal"), 0, 0, 0); // beq<->bne, blt<->bge, bltu<->bgeu
+            code(2, (s, at) -> {
+                put(s, at, 4, Isa.withImmB(inverted, 8));
+                put(s, at + 4, 4, Isa.withImmJ(jal, pcrel(target, s, at + 4, Relocs.JAL, 21)));
+            });
+            return;
+        }
+        code(1, (s, at) -> {
+            if (mayRelax && target.mod == null) {
+                Val v = eval(target.e);
+                if (v.minus == null && v.plus != null && v.plus.sec == s && v.plus.isLocal() && !Isa.fitsSigned(v.plus.off + v.c - at, 13)) {
+                    tooFar.add(index);
+                    return;
+                }
+            }
+            put(s, at, 4, Isa.withImmB(base, pcrel(target, s, at, Relocs.BRANCH, 13)));
+        });
     }
 
     private void jal(int rd, Imm target) {
@@ -833,6 +875,15 @@ public final class Assembler {
         switch (op.fmt()) {
             case R -> {
                 count(o, 3, head);
+                String immForm = IMMEDIATE_FORMS.get(op.name());
+                List<Token> last = o.get(2);
+                // A lone name is only an immediate if it is an already known symbol; otherwise it is
+                // most likely a misspelt register, which gets the clearer diagnostic.
+                boolean unknownName = last.size() == 1 && last.getFirst().kind() == Kind.IDENT && !syms.containsKey(last.getFirst().text());
+                if (immForm != null && !isReg(last) && !unknownName) {
+                    instruction(new Token(Kind.IDENT, immForm, 0, head.col()), rest);
+                    return;
+                }
                 word(enc(op, reg(o.get(0)), reg(o.get(1)), reg(o.get(2))));
             }
             case I -> {
@@ -1297,6 +1348,21 @@ public final class Assembler {
         List<Expr> exprs = new ArrayList<>();
         for (List<Token> t : a) exprs.add(parse(t));
         Sec s = cur;
+        if (s.nobits) {
+            // As in GNU as and LLVM, zeros may be "stored" in .bss; anything else is an error.
+            long n = (long) size * exprs.size();
+            if (s.size + n > MAX_SECTION_SIZE) throw err(head, "section " + s.name + " exceeds " + MAX_SECTION_SIZE + " bytes");
+            s.size += n;
+            for (int k = 0; k < exprs.size(); k++) {
+                Expr e = exprs.get(k);
+                int col = a.get(k).getFirst().col();
+                pass2.add(new Deferred(loc, () -> {
+                    Val v = eval(e);
+                    if (!v.abs() || v.c != 0) throw new AsmError(col, "cannot store a non-zero value in NOBITS section " + s.name);
+                }));
+            }
+            return;
+        }
         long at = reserve((long) size * exprs.size(), "data");
         for (int k = 0; k < exprs.size(); k++) {
             Expr e = exprs.get(k);

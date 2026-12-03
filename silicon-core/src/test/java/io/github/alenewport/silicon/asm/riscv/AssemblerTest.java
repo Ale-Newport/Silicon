@@ -161,6 +161,46 @@ class AssemblerTest {
         assertEquals(4, r.get(1).offset());
     }
 
+    /**
+     * A chain of n branches that each reach their target exactly until the next one is widened, plus
+     * a last branch that is out of range from the start: n + 1 assembly rounds.
+     */
+    static String branchCascade(int n) {
+        java.util.TreeMap<Integer, String> at = new java.util.TreeMap<>();
+        for (int i = 0; i < n; i++) {
+            at.put(2100 * i, "bne a0, a1, L" + i);
+            at.put(2100 * i + 4092, "L" + i + ": nop");
+        }
+        at.put(2100 * n, "beq a0, a1, far");
+        at.put(2100 * n + 5000, "far: nop");
+        StringBuilder b = new StringBuilder();
+        int pos = 0;
+        for (var e : at.entrySet()) {
+            if (e.getKey() > pos) b.append(".zero ").append(e.getKey() - pos).append('\n');
+            b.append(e.getValue()).append('\n');
+            pos = e.getKey() + 4;
+        }
+        return b.toString();
+    }
+
+    @Test
+    void longBranchesAndGnuCompatibilityForms() {
+        assertArrayEquals(words(asm("addi a0, a1, 5\nori gp, gp, 1\nslli t0, t0, 3"), ".text"),
+                words(asm(".equ K, 3\nadd a0, a1, 5\nor gp, gp, 1\nsll t0, t0, K"), ".text"));
+        assertEquals("expected a register, got '5'", error("sub a0, a1, 5").message());
+        // zeros may go to .bss, other values may not
+        assertEquals(10, asm(".bss\n.word 0, 0\n.half 0").section(".bss").size());
+        assertEquals("cannot store a non-zero value in NOBITS section .bss", error(".bss\n.word 1").message());
+        assertTrue(error(".bss\nx: .word x").message().contains("non-zero"));
+        // branch relaxation converges over several rounds and widens every branch of the chain
+        ObjectFile o = asm(branchCascade(5));
+        assertEquals(2100 * 5 + 5000 + 4 + 4 * 6, o.section(".text").size());
+        assertEquals(0x00b50463, words(o, ".text")[0], "bne inverted to beq a0, a1, .+8");
+        // a chain that needs more rounds than allowed, and a long branch whose jal is out of range
+        assertTrue(error(branchCascade(30)).message().contains("branch target out of range"));
+        assertTrue(error("beq a0, a1, x\n.zero 0x100000\nx: nop").message().contains("out of range"));
+    }
+
     @Test
     void symbolsSectionsAndSourceMap() {
         ObjectFile o = asm("""
