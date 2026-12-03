@@ -96,9 +96,14 @@ final class IsaCommand implements Runnable {
         private static long[] range(String text, Program p, IsaSpec spec) {
             int colon = text.indexOf(':');
             String where = colon < 0 ? text : text.substring(0, colon);
-            long count = colon < 0 ? 1 : Toolchain.parseNumber(text.substring(colon + 1));
+            long count;
             Long addr = p.symbols().get(where);
-            if (addr == null && !where.isEmpty() && Character.isDigit(where.charAt(0))) addr = Toolchain.parseNumber(where);
+            try {
+                count = colon < 0 ? 1 : Toolchain.parseNumber(text.substring(colon + 1));
+                if (addr == null && !where.isEmpty() && Character.isDigit(where.charAt(0))) addr = Toolchain.parseNumber(where);
+            } catch (CommandLine.TypeConversionException e) {
+                throw new SiliconCli.Failure("--dump " + text + ": " + e.getMessage(), 2);
+            }
             if (addr == null) throw new SiliconCli.Failure("--dump " + text + ": no label '" + where + "'", 2);
             if (count < 1 || count > MAX_DUMP || addr < 0 || addr + count > spec.memoryCells())
                 throw new SiliconCli.Failure("--dump " + text + ": outside memory (" + spec.memoryCells() + " cells) or more than " + MAX_DUMP + " cells", 2);
