@@ -525,14 +525,21 @@ final class Parser {
 
     private Expr binary(int minPrec) {
         Expr left = unary();
-        while (true) {
-            Token op = peek();
-            if (op.kind() != Kind.OP) return left;
-            if (op.text().equals("**")) throw err(op, "operator ** is not supported");
-            Integer prec = PREC.get(op.text());
-            if (prec == null || prec < minPrec) return left;
-            next();
-            left = new Binary(pos(op), op.text(), left, binary(prec + 1));
+        int ops = 0;   // a chain a+b+c... nests left-deep, so each operator counts as a level
+        try {
+            while (true) {
+                Token op = peek();
+                if (op.kind() != Kind.OP) return left;
+                if (op.text().equals("**")) throw err(op, "operator ** is not supported");
+                Integer prec = PREC.get(op.text());
+                if (prec == null || prec < minPrec) return left;
+                next();
+                enter(op);
+                ops++;
+                left = new Binary(pos(op), op.text(), left, binary(prec + 1));
+            }
+        } finally {
+            depth -= ops;
         }
     }
 

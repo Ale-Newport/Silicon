@@ -163,8 +163,7 @@ final class Lexer {
                 pos = save;
                 line = saveLine;
                 lineStart = saveStart;
-                BigInteger v = new BigInteger(size);
-                if (v.bitLength() > 64) throw err(l, c, "integer " + size + " does not fit in 64 bits");
+                BigInteger v = decimal(size, l, c);
                 int w = v.bitLength() <= 32 ? 32 : 64;
                 return new Token(Kind.NUM, src.substring(start, pos), l, c, Value.of(w, v.longValue()), true);
             }
@@ -191,6 +190,15 @@ final class Lexer {
         return new Token(Kind.NUM, src.substring(start, pos), l, c, v, signed);
     }
 
+    /** Parses decimal digits, rejecting values over 64 bits before doing any big-number work. */
+    private BigInteger decimal(String digits, int l, int c) {
+        int i = 0;
+        while (i < digits.length() - 1 && digits.charAt(i) == '0') i++;
+        BigInteger v = digits.length() - i > 20 ? null : new BigInteger(digits.substring(i));
+        if (v == null || v.bitLength() > 64) throw err(l, c, "integer literal does not fit in 64 bits");
+        return v;
+    }
+
     /** Converts based digits; {@code width} -1 means unsized (32 bits, or 64 when more digits are given). */
     private Value based(char base, String digits, int width, int l, int c) {
         char first = Character.toLowerCase(digits.charAt(0));
@@ -205,8 +213,7 @@ final class Lexer {
                 val = first == 'x' ? 1 : 0;
             } else {
                 for (char d : digits.toCharArray()) if (!Character.isDigit(d)) throw err(l, c, "invalid decimal digit '" + d + "'");
-                BigInteger b = new BigInteger(digits);
-                if (b.bitLength() > 64) throw err(l, c, "literal does not fit in 64 bits");
+                BigInteger b = decimal(digits, l, c);
                 bits = Math.max(1, b.bitLength());
                 val = b.longValue();
             }

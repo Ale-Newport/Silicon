@@ -91,6 +91,18 @@ class ParserTest {
         assertTrue(error(stmts).getMessage().contains("nesting deeper"));
         String unary = "module m; wire a = " + "~".repeat(100_000) + "1; endmodule";
         assertTrue(error(unary).getMessage().contains("nesting deeper"));
+        String chain = "module m; wire a = " + "1+".repeat(5000) + "1; endmodule";
+        assertTrue(error(chain).getMessage().contains("nesting deeper"));
+    }
+
+    @Test
+    void hugeDecimalLiteralIsRejectedQuicklyWithoutEchoingIt() {
+        String digits = "9".repeat(1_000_000);
+        for (String lit : new String[]{digits, "32'd" + digits}) {
+            HdlException e = assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> error("module m; wire [31:0] a = " + lit + "; endmodule"));
+            assertTrue(e.getMessage().contains("does not fit in 64 bits") && e.getMessage().length() < 200);
+        }
+        assertDoesNotThrow(() -> Parser.parse("f.v", "module m; wire [31:0] a = " + "0".repeat(40) + "5; endmodule"));
     }
 
     @Property(tries = 300)
