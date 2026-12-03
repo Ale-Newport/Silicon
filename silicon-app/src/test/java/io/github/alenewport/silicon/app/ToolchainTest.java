@@ -142,6 +142,29 @@ class ToolchainTest {
     }
 
     @Test
+    void everyNewSourceTemplateBuildsAndRuns() {
+        for (SourceLang lang : SourceLang.values())
+            for (String isa : lang == SourceLang.ISA_ASM ? io.github.alenewport.silicon.isa.IsaLoader.BUNDLED : List.of("")) {
+                String name = "t" + lang.extension;
+                Toolchain.Build b = Toolchain.build(new Toolchain.SourceFile(name, lang, CodeTab.template(lang, isa), lang == SourceLang.ISA_ASM ? isa : null));
+                assertTrue(b.ok(), lang + " " + isa + ": " + b.diagnostics());
+                if (lang == SourceLang.VERILOG) {
+                    assertEquals(List.of("a=1 b=1 y=1"), ProgramEngine.simulate((Toolchain.VerilogProgram) b.program()).output());
+                    continue;
+                }
+                Target t = Target.load(b.program());
+                assertEquals(Target.Stop.HALTED, Target.runToEnd(t, null, 100_000), lang + " " + isa + " " + t.fault());
+                if (lang != SourceLang.ISA_ASM) assertTrue(t.takeOutput().startsWith("Hello from"), lang.toString());
+            }
+    }
+
+    @Test
+    void riscvDisassemblyShowsLocalLabels() {
+        Target t = run("l.s", ".globl main\nmain:\n  li a0, 0\nloop:\n  addi a0, a0, 1\n  ret\n");
+        assertEquals(List.of("main", "loop"), t.disassembly(t.symbol("main"), 0, 1).stream().map(Target.Line::label).toList());
+    }
+
+    @Test
     void verilogChecksAndPicksTheTestbench() {
         String v = """
                 // module commented_out(input a);

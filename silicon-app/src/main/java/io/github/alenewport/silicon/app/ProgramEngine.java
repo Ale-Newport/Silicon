@@ -21,6 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Builds and runs workspace programs on one worker thread, like {@link SimEngine} does for
@@ -151,6 +152,18 @@ final class ProgramEngine implements AutoCloseable {
         } catch (RuntimeException e) { // a toolchain bug must not kill the worker
             return new Toolchain.Build(List.of(new Toolchain.Diag(src.name(), 0, 0, true, "internal error: " + e)), null);
         }
+    }
+
+    /** Runs other long work (such as a Verilog translation) off the UI thread; the result or failure comes back on {@code ui}. */
+    <T> void background(Supplier<T> work, Consumer<T> done, Consumer<RuntimeException> failed) {
+        worker.execute(() -> {
+            try {
+                T r = work.get();
+                ui.execute(() -> done.accept(r));
+            } catch (RuntimeException e) {
+                ui.execute(() -> failed.accept(e));
+            }
+        });
     }
 
     void resume() { worker.execute(this::resumeNow); }
@@ -289,7 +302,8 @@ final class ProgramEngine implements AutoCloseable {
         long mem = memoryAddress;
         if (mem < 0) { // follow the stack pointer when there is one, else show the start of memory
             long sp = regs.stream().filter(r -> r.name().equalsIgnoreCase("sp")).mapToLong(Cpu.Register::value).findFirst().orElse(target.memoryStart());
-            mem = sp >= target.memoryStart() && sp < target.memoryEnd() ? sp & ~15L : target.memoryStart();
+            mem = sp >= target.memoryStart() && sp <= target.memoryEnd() ? Math.min(sp & ~15L, target.memoryEnd() - MEMORY_CELLS) : target.memoryStart();
+            mem = Math.max(target.memoryStart(), mem);
         }
         long[] cells = new long[MEMORY_CELLS];
         for (int i = 0; i < cells.length; i++) cells[i] = target.cell(mem + i);

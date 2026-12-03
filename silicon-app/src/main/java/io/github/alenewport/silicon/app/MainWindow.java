@@ -1,5 +1,7 @@
 package io.github.alenewport.silicon.app;
 
+import io.github.alenewport.silicon.hdl.HdlException;
+import io.github.alenewport.silicon.hdl.HdlTranslator;
 import io.github.alenewport.silicon.schematic.Part;
 import io.github.alenewport.silicon.schematic.PartLibrary;
 import io.github.alenewport.silicon.schematic.PartType;
@@ -69,6 +71,7 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 import javax.imageio.ImageIO;
+import org.fxmisc.richtext.CodeArea;
 
 /**
  * The application window: menus, toolbar, palette, editor tabs, inspector, tool tabs and status bar.
@@ -79,11 +82,20 @@ import javax.imageio.ImageIO;
  */
 final class MainWindow {
     static final Duration AUTOSAVE_EVERY = Duration.seconds(30);
+    static final String MOD = System.getProperty("os.name", "").toLowerCase().contains("mac") ? "Cmd" : "Ctrl";
+    /** Largest source file the code workspace opens. */
+    static final long MAX_SOURCE_BYTES = 4 << 20;
 
     private final Stage stage;
     private final Settings settings;
     private final Recovery recovery;
     private final SimEngine engine = new SimEngine();
+    private final ProgramEngine programs = new ProgramEngine(Platform::runLater);
+    private final BuildView buildView;
+    private final ConsoleView console;
+    private final CpuView cpuView;
+    private final Tab buildTab;
+    private long programSerial = -1;
     private final ExecutorService io = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "silicon-autosave");
         t.setDaemon(true);
@@ -120,6 +132,7 @@ final class MainWindow {
     private String lastError;
     private String clipboardFallback;
     private Tab previousEditorTab;
+    private boolean replacingTabs;
 
     MainWindow(Stage stage, Settings settings) {
         this.stage = stage;
@@ -130,6 +143,9 @@ final class MainWindow {
         diagnostics = new DiagnosticsView(this);
         timing = new TimingDiagram(this);
         welcome = new WelcomePage(this);
+        buildView = new BuildView(this);
+        console = new ConsoleView(this);
+        cpuView = new CpuView(this);
 
         editors.getStyleClass().add("editor-tabs");
         editors.setTabClosingPolicy(TabPane.TabClosingPolicy.ALL_TABS);
@@ -140,6 +156,9 @@ final class MainWindow {
 
         diagnosticsTab = addTool("Diagnostics", diagnostics);
         addTool("Timing Diagram", timing);
+        buildTab = addTool("Build", buildView);
+        addTool("Console", console);
+        addTool("CPU", cpuView);
         tools.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
         SplitPane middle = new SplitPane(editors, tools);
@@ -165,7 +184,7 @@ final class MainWindow {
         stage.setMinWidth(800);
         stage.setMinHeight(500);
         stage.setOnCloseRequest(e -> {
-            if (!confirmDiscard()) e.consume();
+            if (!confirmDiscard() || !confirmCodeTabs()) e.consume();
             else dispose();
         });
         String theme = settings.theme();
@@ -194,6 +213,7 @@ final class MainWindow {
         autosave.stop();
         engine.close();
         pages.dispose();
+        programs.close();
         io.execute(() -> {
             try {
                 recovery.clear();
@@ -234,6 +254,28 @@ final class MainWindow {
         return out;
     }
 
+    ProgramEngine programs() { return programs; }
+    ConsoleView console() { return console; }
+    CpuView cpuView() { return cpuView; }
+    BuildView buildView() { return buildView; }
+
+    /** The selected code tab, or null when a sheet (or nothing) is selected. */
+    CodeTab activeCode() {
+        Tab t = editors.getSelectionModel().getSelectedItem();
+        return t != null && t.getUserData() instanceof CodeTab c ? c : null;
+    }
+
+    List<CodeTab> codeTabs() {
+        List<CodeTab> out = new ArrayList<>();
+        for (Tab t : editors.getTabs()) if (t.getUserData() instanceof CodeTab c) out.add(c);
+        return out;
+    }
+
+    void selectTab(Tab t) {
+        showWelcome(false);
+        editors.getSelectionModel().select(t);
+    }
+
     /** Adds a tool tab to the bottom area (and a View menu entry for it). */
     Tab addTool(String title, Node content) {
         Tab t = new Tab(title, content);
@@ -256,9 +298,13 @@ final class MainWindow {
         doc = d;
         lastAutosaved = null;
         previousEditorTab = null;
-        editors.getTabs().removeIf(t -> t != plusTab);
+        // Sheets and project sources belong to the old project; plain files stay open. Removing the
+        // selected tab may select "+" for a moment, which must not pop up its menu.
+        replacingTabs = true;
+        editors.getTabs().removeIf(t -> t != plusTab && !(t.getUserData() instanceof CodeTab c && !c.inProject()));
         String main = d.project().mainCircuit();
         if (main != null) openSheet(main);
+        replacingTabs = false;
         afterChange();
         EditorTab t = activeTab();
         if (t != null) Platform.runLater(t.canvas::fit);
@@ -317,12 +363,17 @@ final class MainWindow {
         }
     }
 
+    /** Saves the selected plain code file, or else the project. */
     boolean save() {
+        CodeTab c = activeCode();
+        if (c != null && !c.inProject()) return c.file() == null ? saveCodeAs(c) : saveCode(c, c.file());
         if (doc.file() == null) return saveAs();
         return saveTo(doc.file());
     }
 
     boolean saveAs() {
+        CodeTab c = activeCode();
+        if (c != null && !c.inProject()) return saveCodeAs(c);
         FileChooser fc = chooser("Save Project As");
         fc.setInitialFileName((doc.file() == null ? doc.project().name() : doc.file().getFileName().toString().replaceAll("\\.silicon$", "")) + ".silicon");
         java.io.File f = fc.showSaveDialog(stage);
@@ -333,6 +384,7 @@ final class MainWindow {
     }
 
     boolean saveTo(Path file) {
+        syncSources();
         try {
             ProjectIO.save(doc.project(), file);
             doc.markSaved(file);
@@ -382,6 +434,7 @@ final class MainWindow {
 
     /** Asks before throwing away unsaved changes. Returns true when it is fine to continue. */
     boolean confirmDiscard() {
+        syncSources();
         if (!doc.isDirty()) return true;
         ButtonType saveB = new ButtonType("Save", ButtonBar.ButtonData.YES);
         ButtonType discard = new ButtonType("Don't Save", ButtonBar.ButtonData.NO);
@@ -436,6 +489,7 @@ final class MainWindow {
 
     /** Writes the autosave copy if there are unsaved changes since the last one. */
     void autosaveNow() {
+        syncSources();
         if (!doc.isDirty() || doc.json().equals(lastAutosaved)) return;
         String json = doc.json();
         Path original = doc.file();
@@ -517,6 +571,8 @@ final class MainWindow {
     /** After undo, redo or a cancelled drag replaced the project object. */
     void modelReverted() {
         for (EditorTab t : editorTabs()) if (!t.refresh()) editors.getTabs().remove(t.tab);
+        for (CodeTab c : codeTabs())
+            if (c.inProject() && doc.project().sources().stream().noneMatch(s -> s.name().equals(c.name()))) editors.getTabs().remove(c.tab);
         afterChange();
     }
 
@@ -542,6 +598,10 @@ final class MainWindow {
             tc.undo();
             return;
         }
+        if (textFocus() instanceof CodeArea a) {
+            a.undo();
+            return;
+        }
         if (doc.undo()) {
             modelReverted();
             status("Undo");
@@ -553,16 +613,20 @@ final class MainWindow {
             tc.redo();
             return;
         }
+        if (textFocus() instanceof CodeArea a) {
+            a.redo();
+            return;
+        }
         if (doc.redo()) {
             modelReverted();
             status("Redo");
         }
     }
 
-    /** The focused text field, if any: single-key shortcuts must not steal its typing. */
+    /** The focused text field or code editor, if any: single-key shortcuts must not steal its typing. */
     private Node textFocus() {
         Node f = stage.getScene() == null ? null : stage.getScene().getFocusOwner();
-        return f instanceof TextInputControl ? f : null;
+        return f instanceof TextInputControl || f instanceof CodeArea ? f : null;
     }
 
     private void onCanvas(java.util.function.Consumer<CircuitCanvas> action) {
@@ -573,6 +637,10 @@ final class MainWindow {
     void copy() {
         if (textFocus() instanceof TextInputControl tc) {
             tc.copy();
+            return;
+        }
+        if (textFocus() instanceof CodeArea a) {
+            a.copy();
             return;
         }
         EditorTab t = activeTab();
@@ -590,6 +658,10 @@ final class MainWindow {
             tc.cut();
             return;
         }
+        if (textFocus() instanceof CodeArea a) {
+            a.cut();
+            return;
+        }
         copy();
         onCanvas(CircuitCanvas::deleteSelection);
     }
@@ -597,6 +669,10 @@ final class MainWindow {
     void paste() {
         if (textFocus() instanceof TextInputControl tc) {
             tc.paste();
+            return;
+        }
+        if (textFocus() instanceof CodeArea a) {
+            a.paste();
             return;
         }
         EditorTab t = activeTab();
@@ -608,6 +684,10 @@ final class MainWindow {
     void selectAll() {
         if (textFocus() instanceof TextInputControl tc) {
             tc.selectAll();
+            return;
+        }
+        if (textFocus() instanceof CodeArea a) {
+            a.selectAll();
             return;
         }
         onCanvas(CircuitCanvas::selectAll);
@@ -763,12 +843,20 @@ final class MainWindow {
             m.setOnAction(e -> openSheet(name));
             menu.getItems().add(m);
         }
+        menu.getItems().addAll(new SeparatorMenuItem(), item("New Source File...", null, this::newSource), item("Open Source File...", null, this::openSourceFile));
+        for (Project.Source s : doc.project().sources()) {
+            MenuItem m = new MenuItem("Open source \"" + s.name() + "\"");
+            m.setMnemonicParsing(false);
+            m.setOnAction(e -> openProjectSource(s.name()));
+            menu.getItems().add(m);
+        }
         Node header = editors.lookup(".tab-header-area");
         menu.show(header == null ? editors : header, javafx.geometry.Side.BOTTOM, 0, 0);
     }
 
     private void editorTabChanged(Tab old, Tab now) {
         if (now == plusTab) {
+            if (replacingTabs) return;
             Platform.runLater(() -> {
                 Tab back = old != null && old != plusTab && editors.getTabs().contains(old) ? old : previousEditorTab;
                 if (back != null && editors.getTabs().contains(back)) editors.getSelectionModel().select(back);
@@ -778,12 +866,275 @@ final class MainWindow {
         }
         previousEditorTab = now;
         EditorTab t = activeTab();
-        if (t == null) return;
+        if (t == null) {
+            inspector.show(null);
+            CodeTab c = activeCode();
+            if (c != null) Platform.runLater(c.area::requestFocus);
+            return;
+        }
         engine.load(doc.json(), t.root(), doc.version());
         palette.refresh();
         inspector.show(t);
         t.canvas.modelChanged();
         zoomChanged(t.canvas);
+    }
+
+    // ---- code workspace ----------------------------------------------------------------------
+
+    private CodeTab addCodeTab(CodeTab c) {
+        c.tab.setOnCloseRequest(e -> {
+            if (!c.inProject() && c.isDirty() && !confirmCloseCode(c)) e.consume();
+        });
+        c.tab.setOnClosed(e -> {
+            if (c.inProject()) syncSource(c);
+        });
+        editors.getTabs().add(editors.getTabs().size() - 1, c.tab);
+        selectTab(c.tab);
+        return c;
+    }
+
+    /** Opens (or selects) a code tab for the project source {@code name}. */
+    CodeTab openProjectSource(String name) {
+        for (CodeTab c : codeTabs())
+            if (c.inProject() && c.name().equals(name)) {
+                selectTab(c.tab);
+                return c;
+            }
+        Project.Source s = doc.project().sources().stream().filter(x -> x.name().equals(name)).findFirst().orElse(null);
+        if (s == null) return null;
+        SourceLang lang = SourceLang.ofId(s.language());
+        if (lang == null) lang = SourceLang.ofFile(s.name());
+        if (lang == null) {
+            showError("Cannot edit source", s.name() + " is in an unknown language (" + s.language() + ").");
+            return null;
+        }
+        return addCodeTab(new CodeTab(this, s.name(), lang, s.text(), null, true, SourceLang.isaOf(s.language(), s.name())));
+    }
+
+    /** Opens a code tab that is not saved anywhere yet (examples); Save asks for a file. */
+    CodeTab openUntitledCode(String name, String text) {
+        SourceLang lang = SourceLang.ofFile(name);
+        return addCodeTab(new CodeTab(this, name, lang, text, null, false, SourceLang.isaOf(null, name)));
+    }
+
+    void newSource() {
+        TextInputDialog d = new TextInputDialog(uniqueSourceName("main.sc"));
+        d.initOwner(stage);
+        d.setTitle("New Source File");
+        d.setHeaderText("Name of the new project source\nThe extension picks the language: .s RISC-V assembly, .sc SiliconC, .v Verilog, .asm ISA assembly.");
+        d.showAndWait().ifPresent(name -> {
+            String err = newSource(name);
+            if (err != null) showError("Could not add source", err);
+        });
+    }
+
+    /** Adds a project source with starter text and opens it; returns an error message or null. */
+    String newSource(String name) {
+        String n = name == null ? "" : name.strip();
+        SourceLang lang = SourceLang.ofFile(n);
+        if (n.isEmpty() || n.contains("/") || n.contains("\\")) return "Give the source a file name such as main.sc.";
+        if (lang == null) return "\"" + n + "\" has no known extension (.s, .sc, .v or .asm).";
+        if (doc.project().sources().stream().anyMatch(s -> s.name().equals(n))) return "The project already has a source called \"" + n + "\".";
+        String isa = SourceLang.isaOf(null, n);
+        doc.project().sources().add(new Project.Source(n, lang.languageId(isa), CodeTab.template(lang, isa)));
+        commit();
+        openProjectSource(n);
+        status("Added " + n + " to the project. Build with " + MOD + "+B, run with F5.");
+        return null;
+    }
+
+    private String uniqueSourceName(String base) {
+        String stem = base.substring(0, base.lastIndexOf('.')), ext = base.substring(base.lastIndexOf('.'));
+        for (int i = 1; ; i++) {
+            String n = i == 1 ? base : stem + i + ext;
+            if (doc.project().sources().stream().noneMatch(s -> s.name().equals(n))) return n;
+        }
+    }
+
+    void openSourceFile() {
+        FileChooser fc = new FileChooser();
+        fc.setTitle("Open Source File");
+        fc.getExtensionFilters().addAll(new FileChooser.ExtensionFilter("Source files", "*.s", "*.S", "*.sc", "*.v", "*.asm"),
+                new FileChooser.ExtensionFilter("All files", "*.*"));
+        java.io.File f = fc.showOpenDialog(stage);
+        if (f != null) openCodeFile(f.toPath());
+    }
+
+    /** Opens (or selects) a plain source file. Returns null and explains on failure. */
+    CodeTab openCodeFile(Path file) {
+        Path abs = file.toAbsolutePath().normalize();
+        for (CodeTab c : codeTabs())
+            if (abs.equals(c.file())) {
+                selectTab(c.tab);
+                return c;
+            }
+        SourceLang lang = SourceLang.ofFile(file.getFileName().toString());
+        if (lang == null) {
+            showError("Could not open source", file.getFileName() + " is not a .s, .sc, .v or .asm file.");
+            return null;
+        }
+        try {
+            if (java.nio.file.Files.size(file) > MAX_SOURCE_BYTES) throw new IOException("larger than " + (MAX_SOURCE_BYTES >> 20) + " MiB");
+            String text = java.nio.file.Files.readString(file);
+            CodeTab c = addCodeTab(new CodeTab(this, file.getFileName().toString(), lang, text, abs, false, SourceLang.isaOf(null, file.getFileName().toString())));
+            status("Opened " + file.getFileName());
+            return c;
+        } catch (IOException | java.io.UncheckedIOException e) {
+            showError("Could not open source", file + ": " + e.getMessage());
+            return null;
+        }
+    }
+
+    boolean saveCode(CodeTab c, Path file) {
+        try {
+            java.nio.file.Files.writeString(file, c.text());
+            c.markSaved(file.toAbsolutePath().normalize());
+            status("Saved " + file.getFileName());
+            return true;
+        } catch (IOException e) {
+            showError("Could not save source", file + ": " + e.getMessage());
+            return false;
+        }
+    }
+
+    private boolean saveCodeAs(CodeTab c) {
+        FileChooser fc = new FileChooser();
+        fc.setTitle("Save Source As");
+        fc.setInitialFileName(c.name());
+        java.io.File f = fc.showSaveDialog(stage);
+        return f != null && saveCode(c, f.toPath());
+    }
+
+    private boolean confirmCloseCode(CodeTab c) {
+        ButtonType saveB = new ButtonType("Save", ButtonBar.ButtonData.YES);
+        ButtonType discard = new ButtonType("Don't Save", ButtonBar.ButtonData.NO);
+        Alert a = new Alert(Alert.AlertType.CONFIRMATION, "Your changes will be lost if you don't save them.", saveB, discard, ButtonType.CANCEL);
+        a.initOwner(stage);
+        a.setTitle("Unsaved changes");
+        a.setHeaderText("Save changes to " + c.name() + "?");
+        Optional<ButtonType> r = a.showAndWait();
+        if (r.isEmpty() || r.get() == ButtonType.CANCEL) return false;
+        if (r.get() == saveB) return c.file() == null ? saveCodeAs(c) : saveCode(c, c.file());
+        return true;
+    }
+
+    /** Asks about every unsaved plain code file (before quitting). */
+    private boolean confirmCodeTabs() {
+        for (CodeTab c : codeTabs()) if (!c.inProject() && c.isDirty() && !confirmCloseCode(c)) return false;
+        return true;
+    }
+
+    /** Copies open project-source tabs into the project (one undo step if anything changed). */
+    void syncSources() {
+        boolean changed = false;
+        for (CodeTab c : codeTabs()) changed |= c.inProject() && copyIntoProject(c);
+        if (changed) commit();
+    }
+
+    private void syncSource(CodeTab c) {
+        if (copyIntoProject(c)) commit();
+    }
+
+    private boolean copyIntoProject(CodeTab c) {
+        List<Project.Source> list = doc.project().sources();
+        for (int i = 0; i < list.size(); i++) {
+            if (!list.get(i).name().equals(c.name())) continue;
+            Project.Source now = new Project.Source(c.name(), c.languageId(), c.text());
+            c.markSaved(null);
+            if (now.equals(list.get(i))) return false;
+            list.set(i, now);
+            return true;
+        }
+        return false;
+    }
+
+    private void built(CodeTab c, Toolchain.Build b) {
+        int errors = buildView.show(c.name(), b.diagnostics());
+        c.showDiagnostics(b.diagnostics());
+        buildTab.setText(b.diagnostics().isEmpty() ? "Build" : "Build (" + b.diagnostics().size() + ")");
+        if (!b.ok()) {
+            showTool("Build");
+            status(c.name() + ": " + errors + " error" + (errors == 1 ? "" : "s") + ". Click one in the Build tab to jump to it.");
+        } else status("Built " + c.name() + (b.diagnostics().isEmpty() ? "." : " with " + b.diagnostics().size() + " warnings."));
+    }
+
+    void buildCode(CodeTab c) {
+        if (c == null) { status("Select a code tab first (File > New Source File or Open Source File)."); return; }
+        status("Building " + c.name() + "...");
+        programs.build(c.source(), b -> built(c, b));
+    }
+
+    /** Builds and runs a code tab: on the CPU (paused at main when {@code debug}), or as a Verilog testbench. */
+    void runCode(CodeTab c, boolean debug) {
+        if (c == null) { status("Select a code tab first (File > New Source File or Open Source File)."); return; }
+        status((debug ? "Starting " : "Running ") + c.name() + "...");
+        if (c.lang() != SourceLang.VERILOG) console.clear();
+        programs.start(c.source(), !debug, b -> {
+            built(c, b);
+            if (b.ok() && c.lang() != SourceLang.VERILOG) {
+                showTool(debug ? "CPU" : "Console");
+                if (!debug) console.input().requestFocus();
+            }
+        }, this::showTestbench);
+    }
+
+    private void showTestbench(ProgramEngine.HdlRun r) {
+        console.clear();
+        console.append("--- " + r.file() + ": " + r.top() + " ---\n");
+        for (String line : r.output()) console.append(line + "\n");
+        console.append("--- " + r.summary() + " ---\n");
+        if (r.diag() != null) buildView.show(r.file(), List.of(r.diag()));
+        timing.showRecording(r.waves(), r.time(), "Testbench " + r.top() + " in " + r.file());
+        showTool("Console");
+        status("Testbench " + r.top() + ": " + r.summary() + ". Its signals are in the Timing Diagram.");
+    }
+
+    /** Translates a Verilog module of a code tab into a schematic project (after asking about unsaved changes). */
+    void openAsSchematic(CodeTab c) {
+        List<String> modules = Toolchain.modules(c.text());
+        List<String> designs = modules.stream().filter(m -> !Toolchain.isTestbench(m)).toList();
+        if (modules.isEmpty()) {
+            showError("Nothing to translate", c.name() + " declares no module.");
+            return;
+        }
+        javafx.scene.control.ChoiceDialog<String> d = new javafx.scene.control.ChoiceDialog<>(designs.isEmpty() ? modules.getFirst() : designs.getFirst(), modules);
+        d.initOwner(stage);
+        d.setTitle("Open as Schematic");
+        d.setHeaderText("Module to translate into a schematic\nIts submodules become subcircuit sheets.");
+        d.showAndWait().ifPresent(top -> {
+            String name = c.name(), text = c.text();
+            programs.background(() -> HdlTranslator.translate(name, text, top), p -> {
+                if (!confirmDiscard()) return;
+                p.sources().add(new Project.Source(name, SourceLang.VERILOG.id, text));
+                setDocument(new Document(p, null));
+                showWelcome(false);
+                status("Translated " + top + " from " + name + ". Run the simulation and click the input pins.");
+            }, e -> {
+                if (e instanceof HdlException h) {
+                    Toolchain.Diag diag = Toolchain.diag(h);
+                    buildView.show(name, List.of(diag));
+                    c.showDiagnostics(List.of(diag));
+                    showTool("Build");
+                }
+                showError("Could not translate " + top, e.getMessage());
+            });
+        });
+    }
+
+    /** Opens the code tab of a build message at its line and column. */
+    void showDiag(Toolchain.Diag d) {
+        for (CodeTab c : codeTabs())
+            if (c.name().equals(d.file())) {
+                c.jumpTo(Math.max(1, d.line()), Math.max(1, d.column()));
+                return;
+            }
+        status(d.file() + " is not open.");
+    }
+
+    /** Points the code tabs at the source line of the paused program. */
+    private void showProgramLine(ProgramEngine.Snapshot s) {
+        boolean show = s.state() != ProgramEngine.State.RUNNING && s.source() != null;
+        for (CodeTab c : codeTabs()) c.showCurrentLine(show && c.name().equals(s.source().file()) ? s.source().line() : 0);
     }
 
     // ---- diagnostics -------------------------------------------------------------------------
@@ -849,6 +1200,7 @@ final class MainWindow {
             return;
         }
         for (Recorder.Watch w : ws) engine.watch(w.label(), w.path(), w.at());
+        timing.showLive();
         showTool("Timing Diagram");
         status("Watching " + ws.size() + " signal" + (ws.size() == 1 ? "" : "s") + " in the timing diagram.");
     }
@@ -878,6 +1230,13 @@ final class MainWindow {
         }
         if (t != null && !welcome.isVisible()) t.canvas.pulse(f);
         if (timing.getScene() != null) timing.pulse(f);
+        console.append(programs.takeConsole());
+        ProgramEngine.Snapshot ps = programs.snapshot();
+        if (ps.serial() != programSerial) {
+            programSerial = ps.serial();
+            cpuView.update(ps);
+            showProgramLine(ps);
+        }
     }
 
     private static String formatRate(double r) {
@@ -919,6 +1278,9 @@ final class MainWindow {
                 item("New Project", sc(KeyCode.N), this::newProject),
                 item("Open...", sc(KeyCode.O), this::open),
                 recentMenu, examples, new SeparatorMenuItem(),
+                item("New Source File...", null, this::newSource),
+                item("Open Source File...", sc(KeyCode.O, KeyCombination.SHIFT_DOWN), this::openSourceFile),
+                new SeparatorMenuItem(),
                 item("Save", sc(KeyCode.S), this::save),
                 item("Save As...", sc(KeyCode.S, KeyCombination.SHIFT_DOWN), this::saveAs),
                 item("Export Sheet as PNG...", sc(KeyCode.E, KeyCombination.SHIFT_DOWN), this::exportPng),
@@ -962,6 +1324,9 @@ final class MainWindow {
                 new SeparatorMenuItem(),
                 item("Show Diagnostics", sc(KeyCode.DIGIT1), () -> showTool("Diagnostics")),
                 item("Show Timing Diagram", sc(KeyCode.DIGIT2), () -> showTool("Timing Diagram")),
+                item("Show Build Messages", sc(KeyCode.DIGIT3), () -> showTool("Build")),
+                item("Show Console", sc(KeyCode.DIGIT4), () -> showTool("Console")),
+                item("Show CPU", sc(KeyCode.DIGIT5), () -> showTool("CPU")),
                 new SeparatorMenuItem(), darkItem);
 
         Menu sim = new Menu("Simulate", null,
@@ -972,11 +1337,20 @@ final class MainWindow {
                 new SeparatorMenuItem(),
                 item("Watch Selection in Timing Diagram", sc(KeyCode.W, KeyCombination.SHIFT_DOWN), this::watchSelection));
 
+        Menu program = new Menu("Program", null,
+                item("Build", sc(KeyCode.B), () -> buildCode(activeCode())),
+                item("Run", new KeyCodeCombination(KeyCode.F5), () -> runCode(activeCode(), false)),
+                item("Debug (Stop at main)", new KeyCodeCombination(KeyCode.F6), () -> runCode(activeCode(), true)),
+                new SeparatorMenuItem(),
+                item("Continue", new KeyCodeCombination(KeyCode.F8), programs::resume),
+                item("Pause", new KeyCodeCombination(KeyCode.F9), programs::pause),
+                item("Step Instruction", new KeyCodeCombination(KeyCode.F10), programs::step));
+
         Menu help = new Menu("Help", null,
                 item("Getting Started", new KeyCodeCombination(KeyCode.F1), this::showGettingStarted),
                 item("Keyboard Shortcuts", sc(KeyCode.SLASH), this::showShortcuts),
                 item("About Silicon", null, this::showAbout));
-        menuBar.getMenus().addAll(file, edit, view, sim, help);
+        menuBar.getMenus().addAll(file, edit, view, sim, program, help);
         menuBar.getMenus().add(menuBar.getMenus().size() - 1, pages.menu());
         menuBar.setUseSystemMenuBar(System.getProperty("os.name", "").toLowerCase().contains("mac") && !Boolean.getBoolean("silicon.inWindowMenu"));
     }
@@ -992,7 +1366,7 @@ final class MainWindow {
     }
 
     void quit() {
-        if (!confirmDiscard()) return;
+        if (!confirmDiscard() || !confirmCodeTabs()) return;
         dispose();
         stage.close();
         Platform.exit();
@@ -1110,6 +1484,10 @@ final class MainWindow {
         rows.add(new String[]{"Editor > Add to selection", "Shift+click, or drag a rectangle"});
         rows.add(new String[]{"Editor > Open subcircuit / toggle selected switch", "Double-click / Enter"});
         rows.add(new String[]{"Palette > Place selected part in the middle of the view", "Enter"});
+        rows.add(new String[]{"Code editor > Leave the editor (focus the Build button)", "Escape"});
+        rows.add(new String[]{"CPU view > Toggle breakpoint on the selected instruction", "Click, Enter or Space"});
+        rows.add(new String[]{"Console > Send the typed line to the program", "Enter"});
+        rows.add(new String[]{"Build messages > Jump to the selected message", "Click or Enter"});
         return rows;
     }
 
