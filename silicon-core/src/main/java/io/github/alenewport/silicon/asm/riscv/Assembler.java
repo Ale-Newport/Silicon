@@ -39,7 +39,7 @@ public final class Assembler {
     public static final int MAX_SECTION_SIZE = 64 << 20;
     public static final int MAX_SOURCE_CHARS = 64 << 20;
     private static final int MAX_STATEMENTS = 4_000_000, MAX_ERRORS = 100, MAX_MACRO_DEPTH = 64, MAX_EXPR_DEPTH = 200;
-    private static final long MAX_ALIGN = 1 << 16;
+    private static final long MAX_ALIGN = 1 << 16, MAX_TOTAL_SIZE = 256L << 20; // the linker's image limit
     /** Assembly rounds that may still turn out-of-range branches into long branches. */
     private static final int MAX_RELAX_ROUNDS = 16;
     /** GNU as and LLVM accept an immediate as the last operand of these R-type mnemonics. */
@@ -155,6 +155,7 @@ public final class Assembler {
     private Sec cur, prev;
     private Collect collecting;
     private int statements, depth, tempCount, macroCount, branches;
+    private long emitted; // bytes of section contents, across all sections
     private Loc loc;
 
     private Assembler(String fileName, int xlen, Set<Integer> longBranches, boolean mayRelax) {
@@ -673,6 +674,7 @@ public final class Assembler {
         if (s.nobits && n > 0) throw new AsmError(0, "cannot emit " + (what == null ? "data" : what) + " into NOBITS section " + s.name);
         long at = s.size;
         if (at + n > MAX_SECTION_SIZE) throw new AsmError(0, "section " + s.name + " exceeds " + MAX_SECTION_SIZE + " bytes");
+        if ((emitted += n) > MAX_TOTAL_SIZE) throw new AsmError(0, "sections together exceed " + MAX_TOTAL_SIZE + " bytes");
         if (at + n > s.data.length) s.data = Arrays.copyOf(s.data, (int) Math.min(MAX_SECTION_SIZE, Math.max(at + n, s.data.length * 2L + 64)));
         s.size = at + n;
         if (n > 0 && what != null) s.lines.add(new LineEntry(at, (int) n, loc.file, loc.line));
