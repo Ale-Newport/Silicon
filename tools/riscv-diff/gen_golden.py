@@ -6,7 +6,7 @@ load/store instructions, encoded directly here), runs each in the Unicorn engine
 initial state plus the final registers (and a SHA-256 of the data region) as JSON.
 
 Usage (Unicorn is only needed to regenerate; keep the venv outside the repository):
-    python3 -m venv "$TMPDIR/uc" && "$TMPDIR/uc/bin/pip" install unicorn
+    python3 -m venv "$TMPDIR/uc" && "$TMPDIR/uc/bin/pip" install unicorn==2.1.4
     "$TMPDIR/uc/bin/python" tools/riscv-diff/gen_golden.py silicon-core/src/test/resources/riscv/golden
 """
 import argparse
