@@ -94,6 +94,14 @@ public final class IsaCpu implements Cpu {
         if (addr < 0 || addr >= mem.length) throw new IllegalArgumentException("address 0x" + Long.toHexString(addr) + " outside memory");
     }
 
+    /** Copies an assembled program into memory (cells it does not define are left alone). */
+    public void load(Program p) {
+        if (p.spec() != spec) throw new IllegalArgumentException("program was assembled for " + p.spec().id);
+        long[] img = p.image();
+        boolean[] def = p.defined();
+        for (int i = 0; i < img.length; i++) if (def[i]) mem[i] = img[i];
+    }
+
     @Override
     public void reset(long pc) {
         Arrays.fill(regs, 0);
