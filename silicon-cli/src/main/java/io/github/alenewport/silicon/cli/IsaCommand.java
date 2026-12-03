@@ -105,7 +105,7 @@ final class IsaCommand implements Runnable {
                 throw new SiliconCli.Failure("--dump " + text + ": " + e.getMessage(), 2);
             }
             if (addr == null) throw new SiliconCli.Failure("--dump " + text + ": no label '" + where + "'", 2);
-            if (count < 1 || count > MAX_DUMP || addr < 0 || addr + count > spec.memoryCells())
+            if (count < 1 || count > MAX_DUMP || addr < 0 || addr > spec.memoryCells() - count)
                 throw new SiliconCli.Failure("--dump " + text + ": outside memory (" + spec.memoryCells() + " cells) or more than " + MAX_DUMP + " cells", 2);
             return new long[]{addr, count};
         }
