@@ -121,7 +121,11 @@ final class Lower {
         }
         block(d.body());
         pos = d.body().pos();
-        if (!terminated()) emitRet(f.returnsValue ? ZERO : null);
+        // close the final block and any unreachable blocks left behind after break/continue/return
+        for (Block b : f.blocks) {
+            cur = b;
+            if (!terminated()) emitRet(f.returnsValue ? ZERO : null);
+        }
     }
 
     private int alloc(Var v) {

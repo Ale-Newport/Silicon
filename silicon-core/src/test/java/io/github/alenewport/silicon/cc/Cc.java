@@ -19,8 +19,10 @@ final class Cc {
         return l;
     }
 
-    static Ir.Module ir(String... srcs) {
-        SiliconC.Result r = SiliconC.compile(sources(srcs));
+    static Ir.Module ir(String... srcs) { return ir(SiliconC.Options.O0, srcs); }
+
+    static Ir.Module ir(SiliconC.Options o, String... srcs) {
+        SiliconC.Result r = SiliconC.compile(sources(srcs), o);
         assertTrue(r.ok(), () -> r.diagnostics().toString());
         return r.ir();
     }
@@ -34,5 +36,12 @@ final class Cc {
         return new Outcome(v, out.toString(), vm.steps());
     }
 
-    static int main(String... srcs) { return run(ir(srcs), "main").value(); }
+    /** Runs {@code main} at -O0 and -O1, checks both agree, and returns the result. */
+    static int main(String... srcs) {
+        Outcome a = run(ir(SiliconC.Options.O0, srcs), "main");
+        Outcome b = run(ir(SiliconC.Options.O1, srcs), "main");
+        assertEquals(a.value(), b.value(), "-O0 and -O1 disagree");
+        assertEquals(a.out(), b.out(), "-O0 and -O1 output differs");
+        return a.value();
+    }
 }
