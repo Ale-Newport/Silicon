@@ -19,10 +19,10 @@ final class Json {
 
         default String kind() {
             return switch (this) {
-                case Obj o -> "object";
-                case Arr a -> "array";
-                case Str s -> "string";
-                case Num n -> "number";
+                case Obj _ -> "object";
+                case Arr _ -> "array";
+                case Str _ -> "string";
+                case Num _ -> "number";
                 case Lit l -> l.value == null ? "null" : "boolean";
             };
         }
