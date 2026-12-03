@@ -28,6 +28,16 @@ final class Cli {
         }
     }
 
+    /** A SiliconC program using the runtime libraries. */
+    static final String HELLO_SC = """
+            int square(int x) { return x * x; }
+            int main() {
+                puts("Hello from SiliconC!");
+                for (int i = 1; i <= 3; i++) fmt_printf(putchar, "%d^2 = %d\\n", i, square(i));
+                return 0;
+            }
+            """;
+
     static Result run(String... args) { return runWithInput("", args); }
 
     static Result runWithInput(String input, String... args) {
