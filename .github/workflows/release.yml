@@ -1,0 +1,89 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            asset: Silicon-macos-arm64
+          - os: ubuntu-latest
+            asset: Silicon-linux-x64
+          - os: windows-latest
+            asset: Silicon-windows-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - name: Build app image
+        shell: bash
+        run: ./gradlew --no-configuration-cache :silicon-app:jpackage
+      - name: Smoke-test the bundled CLI
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            macOS) cli=silicon-app/build/jpackage/out/Silicon.app/Contents/MacOS/silicon-cli ;;
+            Linux) cli=silicon-app/build/jpackage/out/Silicon/bin/silicon-cli ;;
+            Windows) cli=silicon-app/build/jpackage/out/Silicon/silicon-cli.exe ;;
+          esac
+          "$cli" --version
+      - name: Archive
+        shell: bash
+        run: |
+          mkdir -p dist
+          cd silicon-app/build/jpackage/out
+          case "$RUNNER_OS" in
+            macOS) ditto -c -k --keepParent Silicon.app "$GITHUB_WORKSPACE/dist/${{ matrix.asset }}.zip" ;;
+            Linux) tar czf "$GITHUB_WORKSPACE/dist/${{ matrix.asset }}.tar.gz" Silicon ;;
+            Windows) 7z a -tzip "$GITHUB_WORKSPACE/dist/${{ matrix.asset }}.zip" Silicon > /dev/null ;;
+          esac
+      - name: Build dmg
+        if: runner.os == 'macOS'
+        run: |
+          ./gradlew --no-configuration-cache :silicon-app:jpackage -PpackageType=dmg
+          cp silicon-app/build/jpackage/out/*.dmg "dist/${{ matrix.asset }}.dmg"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          files: dist/*
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
