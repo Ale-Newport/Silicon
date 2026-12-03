@@ -10,10 +10,50 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 class HdlTranslatorTest {
+    // Scalar ports only: a vector bit-select would need a splitter, which the library lacks.
+    static final String ADD3 = """
+                module add3(input a0, b0, a1, b1, a2, b2, cin, output s0, s1, s2, cout);
+                  wire c1, c2;
+                  full_adder f0 (a0, b0, cin, s0, c1);
+                  full_adder f1 (.a(a1), .b(b1), .cin(c1), .sum(s1), .cout(c2));
+                  full_adder f2 (.cin(c2), .a(a2), .b(b2), .cout(cout), .sum(s2));
+                endmodule
+                """;
+
+    static final String SR = """
+                module sr(input clk, input rst_n, input en, input d, output q3, output [1:0] pair);
+                  reg q0, q1, q2, q3;
+                  reg [1:0] pair;
+                  always @(negedge clk or negedge rst_n)
+                    if (!rst_n) begin q0 <= 0; q1 <= 1'b0; q2 <= 0; q3 <= 0; end
+                    else if (en) begin q0 <= d; q1 <= q0; q2 <= q1; q3 <= ~q2 ^ d; end
+                  always @(posedge clk) pair <= ~pair;
+                endmodule
+                """;
+
+    static final String BUS = """
+                module inv #(parameter W = 1) (input [W-1:0] a, output [W-1:0] y);
+                  assign y = ~a;
+                endmodule
+                module bus(input [3:0] a, input [3:0] b, input e1, input e2, input p, input q, output [3:0] y, output [3:0] ny,
+                           output [1:0] n2, output t, output wide, output k);
+                  assign y = e1 ? a : 4'bz;
+                  assign y = e2 ? b : 'bz;
+                  inv #(4) i4 (.a(y), .y(ny));
+                  inv #(.W(2)) i2 (2'b10, n2);
+                  bufif0 (t, p, q);
+                  bufif1 (t, q, p);
+                  assign wide = p & q & e1 & e2 & p & q & e1 & e2 & ~p & 1'b1;
+                  wire mid;
+                  nand #2 (mid, p, q);
+                  assign k = ~(mid ^ q) | 1'b0;
+                endmodule
+                """;
+
     static Project roundTrip(String src, String top, String... clocks) {
         Project p = HdlTranslator.translate("t.v", src, top);
         assertEquals(top, p.mainCircuit());
-        Equivalence.check(HdlDesign.elaborate(src, top), p, 42, Set.of(clocks));
+        Equivalence.check(Equivalence.of(HdlDesign.elaborate(src, top)), Equivalence.of(p), 42, Set.of(clocks), 0);
         noOverlaps(p);
         return p;
     }
@@ -37,15 +77,7 @@ class HdlTranslatorTest {
     void gateLevelExamplesTranslateEquivalently() {
         roundTrip(HdlExamplesTest.example("half_adder"), "half_adder");
         roundTrip(HdlExamplesTest.example("full_adder"), "full_adder");
-        // Scalar ports only: a vector bit-select would need a splitter, which the library lacks.
-        Project p = roundTrip(HdlExamplesTest.example("full_adder") + """
-                module add3(input a0, b0, a1, b1, a2, b2, cin, output s0, s1, s2, cout);
-                  wire c1, c2;
-                  full_adder f0 (a0, b0, cin, s0, c1);
-                  full_adder f1 (.a(a1), .b(b1), .cin(c1), .sum(s1), .cout(c2));
-                  full_adder f2 (.cin(c2), .a(a2), .b(b2), .cout(cout), .sum(s2));
-                endmodule
-                """, "add3");
+        Project p = roundTrip(HdlExamplesTest.example("full_adder") + ADD3, "add3");
         assertEquals(Set.of("add3", "full_adder"), p.circuits().keySet());
         assertEquals(3, p.circuit("add3").parts().stream().filter(x -> x.type().equals(PartLibrary.SUB)).count());
     }
@@ -54,38 +86,12 @@ class HdlTranslatorTest {
     void registersWithResetAndEnableTranslateToFlipFlops() {
         Project p = roundTrip(HdlExamplesTest.example("dff_reset"), "dff_reset", "clk");
         assertEquals(1, p.circuit("dff_reset").parts().stream().filter(x -> x.type().equals("DFF")).count());
-        roundTrip("""
-                module sr(input clk, input rst_n, input en, input d, output q3, output [1:0] pair);
-                  reg q0, q1, q2, q3;
-                  reg [1:0] pair;
-                  always @(negedge clk or negedge rst_n)
-                    if (!rst_n) begin q0 <= 0; q1 <= 1'b0; q2 <= 0; q3 <= 0; end
-                    else if (en) begin q0 <= d; q1 <= q0; q2 <= q1; q3 <= ~q2 ^ d; end
-                  always @(posedge clk) pair <= ~pair;
-                endmodule
-                """, "sr", "clk");
+        roundTrip(SR, "sr", "clk");
     }
 
     @Test
     void tristatesConstantsChainsAndParameters() {
-        roundTrip("""
-                module inv #(parameter W = 1) (input [W-1:0] a, output [W-1:0] y);
-                  assign y = ~a;
-                endmodule
-                module bus(input [3:0] a, input [3:0] b, input e1, input e2, input p, input q, output [3:0] y, output [3:0] ny,
-                           output [1:0] n2, output t, output wide, output k);
-                  assign y = e1 ? a : 4'bz;
-                  assign y = e2 ? b : 'bz;
-                  inv #(4) i4 (.a(y), .y(ny));
-                  inv #(.W(2)) i2 (2'b10, n2);
-                  bufif0 (t, p, q);
-                  bufif1 (t, q, p);
-                  assign wide = p & q & e1 & e2 & p & q & e1 & e2 & ~p & 1'b1;
-                  wire mid;
-                  nand #2 (mid, p, q);
-                  assign k = ~(mid ^ q) | 1'b0;
-                endmodule
-                """, "bus");
+        roundTrip(BUS, "bus");
     }
 
     @ParameterizedTest
