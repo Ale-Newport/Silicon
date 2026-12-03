@@ -1,0 +1,10 @@
+shifted in 1 -> q=xxxxxxx1 dout=x
+shifted in 0 -> q=xxxxxx10 dout=x
+shifted in 1 -> q=xxxxx101 dout=x
+shifted in 1 -> q=xxxx1011 dout=x
+shifted in 0 -> q=xxx10110 dout=x
+shifted in 0 -> q=xx101100 dout=x
+shifted in 1 -> q=x1011001 dout=x
+shifted in 0 -> q=10110010 dout=1
+held q=10110010
+PASS

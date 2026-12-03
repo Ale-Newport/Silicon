@@ -1,0 +1,9 @@
+000 -> cout=0 sum=0
+001 -> cout=0 sum=1
+010 -> cout=0 sum=1
+011 -> cout=1 sum=0
+100 -> cout=0 sum=1
+101 -> cout=1 sum=0
+110 -> cout=1 sum=0
+111 -> cout=1 sum=1
+PASS
