@@ -8,8 +8,13 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.concurrent.atomic.AtomicReference;
+import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.ListCell;
 import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
@@ -215,5 +220,34 @@ class CodeWorkspaceTest {
         r.clickOn(toolButton(r, reopened, "Run"));
         waitFor("halted", () -> win.programs().snapshot().state() == ProgramEngine.State.HALTED);
         assertEquals("prog.asm on nibble4", win.programs().snapshot().title());
+    }
+
+    @Test
+    void savingFromTheDiscardPromptSavesTheProjectNotTheSelectedFile(FxRobot r) throws Exception {
+        Path project = dir.resolve("p.silicon");
+        r.interact(() -> {
+            win.newProject();
+            assertTrue(win.saveTo(project));
+            assertNull(win.newSource("prog.s"));
+        });
+        Path plain = dir.resolve("plain.sc");
+        Files.writeString(plain, "int main() { return 0; }\n");
+        CodeTab c = fx(r, () -> win.openCodeFile(plain));
+        r.interact(() -> c.area.appendText("// edited\n"));
+        assertSame(c, fx(r, () -> win.activeCode()));
+        AtomicReference<Boolean> ok = new AtomicReference<>();
+        Platform.runLater(() -> ok.set(win.confirmDiscard()));
+        DialogPane[] pane = new DialogPane[1];
+        waitFor("the unsaved-changes prompt", () -> (pane[0] = fx(r, () -> Window.getWindows().stream()
+                .map(w -> w.getScene() == null ? null : w.getScene().getRoot()).filter(n -> n instanceof DialogPane).map(n -> (DialogPane) n)
+                .findFirst().orElse(null))) != null);
+        r.interact(() -> {
+            ButtonType save = pane[0].getButtonTypes().stream().filter(b -> b.getButtonData() == ButtonBar.ButtonData.YES).findFirst().orElseThrow();
+            ((Button) pane[0].lookupButton(save)).fire();
+        });
+        waitFor("the prompt to finish", () -> ok.get() != null);
+        assertTrue(ok.get());
+        assertEquals(List.of("prog.s"), ProjectIO.load(project).sources().stream().map(s -> s.name()).toList(), "the project was saved");
+        assertFalse(fx(r, () -> win.doc().isDirty()));
     }
 }
