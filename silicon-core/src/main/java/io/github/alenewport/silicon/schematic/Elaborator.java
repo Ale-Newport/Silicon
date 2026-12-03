@@ -11,9 +11,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -87,6 +89,14 @@ public final class Elaborator {
             } catch (IllegalArgumentException e) {
                 diag(path, p, e.getMessage());
                 continue;
+            }
+            if (PartLibrary.SUB.equals(p.type())) {
+                Set<String> seen = new HashSet<>();
+                String dup = ps.stream().map(Pin::name).filter(n -> !seen.add(n)).findFirst().orElse(null);
+                if (dup != null) {
+                    diag(path, p, "circuit '" + t.name() + "': two ports are named '" + dup + "'");
+                    continue;
+                }
             }
             types.put(p, t);
             for (int i = 0; i < ps.size(); i++) {
