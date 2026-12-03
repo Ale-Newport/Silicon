@@ -29,6 +29,10 @@ public final class DFlipFlop extends Component {
 
     public Value q() { return q; }
 
+    public boolean fallingEdge() { return fallingEdge; }
+
+    public Value resetValue() { return resetValue; }
+
     @Override
     protected void init(Simulator sim) {
         q = Value.of(inputWidth(0), 0);
