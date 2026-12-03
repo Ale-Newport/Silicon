@@ -38,7 +38,7 @@ public final class SiliconOs {
     public static final int DISK_SECTORS = 8192, DIR_SECTORS = 8;
 
     /** User programs installed on the disk; the kernel starts {@code shell} as process 1. */
-    public static final List<String> PROGRAMS = List.of("shell", "hello");
+    public static final List<String> PROGRAMS = List.of("shell", "hello", "spin", "fault", "errtest");
     /** Plain files copied to the disk from {@code silicon/os/files/}. */
     public static final List<String> FILES = List.of("readme.txt");
 
