@@ -194,10 +194,17 @@ the cycles each CPU step consumed.
   "$TMPDIR/uc/bin/python" tools/riscv-diff/gen_golden.py silicon-core/src/test/resources/riscv/golden
   ```
 
-**Not verified**: the A extension, CSRs, traps, interrupts and the MMU are covered by
-spec-derived unit tests only, not by a reference model; the official `riscv-tests` /
-`riscv-arch-test` suites have not been run (they need an ELF loader and the `tohost`
-convention); multi-hart behaviour does not exist.
+* **Official riscv-tests** (`RiscvTestsConformanceTest`): all 148 `p`-environment tests of
+  rv32ui, rv32um, rv32ua, rv64ui, rv64um and rv64ua run on `RiscvMachine` in M-mode
+  (images built from `third_party/riscv-tests`, see `docs/assembler.md`). 146 pass. The two
+  `ma_data` tests require hardware support for misaligned loads and stores; this hart traps on
+  them instead (allowed by the privileged spec), and the test checks exactly that: the
+  environment reports an unexpected trap and `mcause` is load/store address misaligned.
+
+**Not verified**: CSRs, traps, interrupts and the MMU beyond what the `p` tests exercise are
+covered by spec-derived unit tests only, not by a reference model; the `riscv-arch-test`
+suite and the `v`-environment (virtual memory) riscv-tests have not been run; multi-hart
+behaviour of this hart model does not exist.
 
 ## Performance
 

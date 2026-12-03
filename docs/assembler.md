@@ -266,7 +266,8 @@ The image is limited to 256 MiB, and at most 50 problems are reported per link (
 | Linker with clang code | `tools/link-fixtures/gen.sh` compiles `main.c`, `lib.c` and `align.s` with clang for RV32 and RV64, with and without relaxation. `LinkerTest` links them with `start.s` and runs `main` on a small test-only RV32IM/RV64IM interpreter. `main` checks calls, globals, jump tables, weak and common symbols, alignment and the GOT. |
 | riscv-tests | `tools/riscv-tests/build.sh` builds the rv32ui/um/ua and rv64ui/um/ua `p` tests (148 in all) from `third_party/riscv-tests` with clang. It links them with the Silicon linker, both relaxed and unrelaxed, and requires identical images. It also assembles the `clang -E` output with the Silicon assembler: all 148 images are byte-identical. `RiscvTestImagesTest` checks the manifest, and re-assembles five committed preprocessed sources in CI. |
 
-The riscv-tests images have **not** been executed, because the CPU lives in another package.
+`RiscvTestsConformanceTest` (in `cpu.riscv`) runs all 148 images on the Silicon hart; see
+`docs/riscv.md` for the results.
 
 ## Running riscv-tests on a CPU
 
