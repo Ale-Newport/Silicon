@@ -130,6 +130,20 @@ class ProgramEngineTest {
     }
 
     @Test
+    void programsUseTheSiliconCLibrary() throws Exception {
+        AtomicReference<Toolchain.Build> built = new AtomicReference<>();
+        engine.start(sc("""
+                extern int puts(const char* s);
+                extern uint strlen(const char* s);
+                int main() { puts("hi"); return strlen("four"); }
+                """), true, built::set, r -> { });
+        engine.sync();
+        assertTrue(built.get().ok(), built.get().diagnostics().toString());
+        assertTrue(waitFor(ProgramEngine.State.HALTED).message().startsWith("Finished with exit code 4"), engine.snapshot().message());
+        assertTrue(engine.takeConsole().contains("hi\n"));
+    }
+
+    @Test
     void waitsForConsoleInputThenContinues() throws Exception {
         engine.start(sc("""
                 extern int putchar(int c);
