@@ -463,6 +463,7 @@ public final class Assembler {
             int p = precedence(op);
             if (p < min) break;
             c.i++;
+            if (++depth > MAX_EXPR_DEPTH) throw new AsmError(0, "expression nested too deeply"); // each operator nests the tree
             l = new Binary(op.text(), l, binary(c, p + 1, depth + 1), op.col());
         }
         return l;
