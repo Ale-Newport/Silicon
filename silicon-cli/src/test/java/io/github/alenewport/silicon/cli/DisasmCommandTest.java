@@ -2,6 +2,7 @@ package io.github.alenewport.silicon.cli;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -42,5 +43,11 @@ class DisasmCommandTest {
         Files.write(bad, new byte[]{0x7F, 'E', 'L', 'F', 1, 1, 1});
         Cli.run("disasm", bad.toString()).fails(1, "bad.elf: ");
         Cli.run("disasm", bad.toString(), "--base", "0xZZ").fails(2, "'0xZZ' is not a number");
+
+        Path huge = dir.resolve("huge.bin");
+        try (RandomAccessFile f = new RandomAccessFile(huge.toFile(), "rw")) {
+            f.setLength(Toolchain.MAX_INPUT + 1);
+        }
+        Cli.run("disasm", huge.toString()).fails(1, "huge.bin: larger than 64 MiB");
     }
 }

@@ -33,7 +33,7 @@ final class IsaCommand implements Runnable {
         public Integer call() {
             for (String id : IsaLoader.BUNDLED) {
                 IsaSpec s = IsaLoader.bundled(id);
-                System.out.printf("%-8s %-9s %2d-bit words, %7d x %2d-bit memory cells, %2d instructions: %s%n", id, s.name(),
+                System.out.printf("%-8s %-9s %2d-bit words, %7d x %2d-bit memory cells, %2d instructions: %s\n", id, s.name(),
                         s.wordSize(), s.memoryCells(), s.cellBits(), s.instructions().size(), s.description());
             }
             return 0;
@@ -76,13 +76,13 @@ final class IsaCommand implements Runnable {
             c.load(p);
             c.reset(p.entry());
             IsaCpu.Stop stop = c.run(maxSteps);
-            System.out.printf("%s after %d instructions, %d cycles%n", stop == IsaCpu.Stop.HALTED ? "halted" : "stopped", c.instret(), c.cycles());
+            System.out.printf("%s after %d instructions, %d cycles\n", stop == IsaCpu.Stop.HALTED ? "halted" : "stopped", c.instret(), c.cycles());
             for (Cpu.Register reg : c.registers())
-                System.out.printf("%-6s = 0x%0" + Math.max(1, (reg.width() + 3) / 4) + "x  (%d)%n", reg.name(), reg.value(), reg.value());
+                System.out.printf("%-6s = 0x%0" + Math.max(1, (reg.width() + 3) / 4) + "x  (%d)\n", reg.name(), reg.value(), reg.value());
             for (long[] range : ranges) {
                 StringBuilder b = new StringBuilder(String.format("mem[0x%x..0x%x]:", range[0], range[0] + range[1] - 1));
                 for (long a = range[0]; a < range[0] + range[1]; a++) b.append(' ').append(c.readMemory(a));
-                System.out.println(b);
+                System.out.print(b.append('\n'));
             }
             System.out.flush();
             return switch (stop) {

@@ -50,7 +50,7 @@ final class DisasmCommand implements Callable<Integer> {
                 if (s.bind() != ElfFile.STB_LOCAL || !labels.containsKey(s.value())) labels.put(s.value(), s.name());
             }
             byte[] code = elf.contents(sh);
-            out.printf("%sDisassembly of section %s:%n", sections++ == 0 ? "" : "\n", sh.name());
+            out.printf("%sDisassembly of section %s:\n", sections++ == 0 ? "" : "\n", sh.name());
             list(out, new Disassembler(elf.xlen(), true, labels::get), code, relocatable ? 0 : sh.addr());
         }
         if (sections == 0) System.err.println("warning: " + file + " has no code sections");
