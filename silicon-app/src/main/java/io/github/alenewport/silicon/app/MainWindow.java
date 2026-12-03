@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javafx.animation.AnimationTimer;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -225,6 +226,11 @@ final class MainWindow {
             }
         });
         io.shutdown();
+        try {
+            io.awaitTermination(2, TimeUnit.SECONDS); // the thread is a daemon: let it remove the file before the JVM exits
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     // ---- accessors used by the parts of the window --------------------------------------------
