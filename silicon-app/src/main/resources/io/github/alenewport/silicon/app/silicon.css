@@ -192,3 +192,13 @@
 .tool-strip {
     -fx-padding: 2 6 2 6;
 }
+
+/* Computer tab and performance lab */
+
+.terminal, .mono {
+    -fx-font-family: "Menlo", "Consolas", "DejaVu Sans Mono", monospace;
+}
+
+.terminal {
+    -fx-font-size: 12px;
+}
