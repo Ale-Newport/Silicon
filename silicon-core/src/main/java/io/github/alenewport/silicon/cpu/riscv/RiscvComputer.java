@@ -51,6 +51,8 @@ public final class RiscvComputer {
     private final Rtc rtc;
     private final Framebuffer framebuffer;
     private final Gpu gpu;
+    private int plicSeen = -1; // PLIC version and UART level when the hart's external interrupts were last set
+    private boolean uartSeen;
 
     public RiscvComputer(int xlen, int ramSize, DiskImage diskImage, int width, int height) {
         machine = new RiscvMachine(xlen, ramSize);
@@ -70,7 +72,11 @@ public final class RiscvComputer {
 
     /** Routes device interrupt levels: UART to the PLIC, PLIC contexts to the hart. */
     private void updateInterrupts() {
-        plic.setLevel(IRQ_UART, machine.uart().interruptPending());
+        boolean uart = machine.uart().interruptPending();
+        if (uart == uartSeen && plic.version() == plicSeen) return; // runs after every instruction; usually nothing changed
+        plic.setLevel(IRQ_UART, uart);
+        uartSeen = uart;
+        plicSeen = plic.version();
         machine.cpu().setExternalInterrupt(plic.interruptPending(0), plic.interruptPending(1));
     }
 
@@ -108,6 +114,7 @@ public final class RiscvComputer {
     }
 
     public RiscvMachine.StopReason run(long maxSteps) {
+        plicSeen = -1; // the hart may have been restored or reset on its own since the last run
         updateInterrupts();
         return machine.run(maxSteps);
     }

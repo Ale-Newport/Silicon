@@ -33,6 +33,7 @@ public final class Plic implements Device, Stateful {
     private final int[] threshold;
     private int level;
     private int inFlight;
+    private volatile int version; // bumped by every change that can affect interruptPending
 
     public Plic(String name, int contexts) {
         if (contexts < 1 || contexts > MAX_CONTEXTS) throw new IllegalArgumentException("contexts must be 1.." + MAX_CONTEXTS);
@@ -49,6 +50,9 @@ public final class Plic implements Device, Stateful {
     @Override public long size() { return CONTEXT_BASE + (long) contexts * CONTEXT_STRIDE; }
     public int contexts() { return contexts; }
 
+    /** Changes whenever the PLIC state changes, so a caller can skip re-sampling {@link #interruptPending}. */
+    public int version() { return version; }
+
     /** The wire for {@code source}, to hand to a device. */
     public IrqLine line(int source) {
         checkSource(source);
@@ -57,8 +61,10 @@ public final class Plic implements Device, Stateful {
 
     public synchronized void setLevel(int source, boolean high) {
         checkSource(source);
+        int old = level;
         if (high) level |= 1 << source;
         else level &= ~(1 << source);
+        if (level != old) version++;
     }
 
     /** Sources currently pending (bit n = source n). */
@@ -81,13 +87,17 @@ public final class Plic implements Device, Stateful {
     /** Claims the best interrupt for {@code context}; 0 if none. Same as a guest read of the claim register. */
     public synchronized int claim(int context) {
         int s = best(context);
-        if (s != 0) inFlight |= 1 << s;
+        if (s != 0) {
+            inFlight |= 1 << s;
+            version++;
+        }
         return s;
     }
 
     /** Signals completion of {@code source}; ids that are not in flight are ignored. */
     public synchronized void complete(int source) {
         if (source >= 1 && source <= MAX_SOURCE) inFlight &= ~(1 << source);
+        version++;
     }
 
     @Override
@@ -108,6 +118,7 @@ public final class Plic implements Device, Stateful {
     @Override
     public synchronized void write(long offset, int size, long value) {
         int o = Mmio.reg(this, offset, size, true), v = (int) value;
+        version++;
         if (o < PENDING) {
             int s = o >>> 2;
             if (s >= 1 && s <= MAX_SOURCE) priority[s] = v & MAX_PRIORITY;
@@ -128,6 +139,7 @@ public final class Plic implements Device, Stateful {
         java.util.Arrays.fill(enable, 0);
         java.util.Arrays.fill(threshold, 0);
         inFlight = 0;
+        version++;
     }
 
     private record PlicState(int[] priority, int[] enable, int[] threshold, int level, int inFlight) implements Stateful.State {
@@ -149,6 +161,7 @@ public final class Plic implements Device, Stateful {
         System.arraycopy(s.threshold, 0, threshold, 0, contexts);
         level = s.level;
         inFlight = s.inFlight;
+        version++;
     }
 
     private static void checkSource(int s) {

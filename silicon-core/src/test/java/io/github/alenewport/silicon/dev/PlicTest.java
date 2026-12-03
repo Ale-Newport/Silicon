@@ -86,6 +86,25 @@ class PlicTest {
     }
 
     @Test
+    void versionChangesOnlyWithState() {
+        int v = plic.version();
+        plic.setLevel(3, false);
+        assertEquals(v, plic.version(), "an unchanged level is not a change");
+        plic.setLevel(3, true);
+        assertNotEquals(v, v = plic.version());
+        w(4 * 3, 1);
+        assertNotEquals(v, v = plic.version());
+        plic.claim(0);
+        assertEquals(v, plic.version(), "nothing enabled, nothing claimed");
+        w(Plic.ENABLE_BASE, 1 << 3);
+        v = plic.version();
+        assertEquals(3, plic.claim(0));
+        assertNotEquals(v, v = plic.version());
+        plic.complete(3);
+        assertNotEquals(v, plic.version());
+    }
+
+    @Test
     void resetClearsConfigurationButKeepsLevels() {
         w(4 * 2, 1);
         w(Plic.ENABLE_BASE, 1 << 2);
