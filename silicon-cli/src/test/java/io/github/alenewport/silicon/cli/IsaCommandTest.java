@@ -48,6 +48,7 @@ class IsaCommandTest {
         Cli.run("isa", "run", sort.toString()).fails(2, "Missing required option: '--cpu=NAME'");
         Cli.run("isa", "run", "--cpu", "byte8", sort.toString(), "--dump", "nope").fails(2, "no label 'nope'");
         Cli.run("isa", "run", "--cpu", "byte8", sort.toString(), "--dump", "0xFF:2").fails(2, "outside memory");
+        Cli.run("isa", "run", "--cpu", "byte8", sort.toString(), "--dump", "0x7ffffffffffffffe:4096").fails(2, "outside memory");
         Cli.run("isa", "run", "--cpu", "byte8", sort.toString(), "--dump", "data:abc").fails(2, "'abc' is not a number");
         Cli.run("isa", "run", "--cpu", "byte8", dir.resolve("gone.asm").toString()).fails(1, "gone.asm: no such file");
         Cli.run("isa").fails(2, "missing subcommand: list or run");
