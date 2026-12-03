@@ -54,7 +54,7 @@ class ElfFileTest {
     }
 
     /** Corrupting any bytes must produce a clean ElfException (or a valid parse), never another failure. */
-    @Property(tries = 3000)
+    @Property(tries = 3000, seed = "1")
     void corruptedFilesFailCleanly(@ForAll @IntRange(min = 0, max = 2000) int pos, @ForAll byte value,
                                    @ForAll @IntRange(min = 0, max = 2000) int pos2, @ForAll byte value2, @ForAll boolean wide) {
         byte[] d = resource(wide ? "/asm/golden/rv64-base.o" : "/asm/golden/rv32-relocs.o");

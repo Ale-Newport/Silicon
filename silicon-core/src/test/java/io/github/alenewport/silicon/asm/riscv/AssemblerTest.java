@@ -54,7 +54,7 @@ class AssemblerTest {
         return x;
     }
 
-    @Property(tries = 5000)
+    @Property(tries = 5000, seed = "20261203")
     void liMaterializesEveryConstant(@ForAll long v, @ForAll int v32) {
         List<Li.Step> seq = Li.sequence(v, true);
         assertEquals(v, run(seq, true));

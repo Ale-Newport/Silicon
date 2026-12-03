@@ -35,19 +35,19 @@ class DisassemblerTest {
         assertEquals(Integer.toHexString(w), Integer.toHexString(word(o, 0)), text);
     }
 
-    @Property(tries = 3000)
+    @Property(tries = 3000, seed = "20261203")
     void roundTripsRv32(@ForAll("words") int w) {
         roundTrip(w, 32, false);
         roundTrip(w, 32, true);
     }
 
-    @Property(tries = 3000)
+    @Property(tries = 3000, seed = "20261203")
     void roundTripsRv64(@ForAll("words") int w) {
         roundTrip(w, 64, false);
         roundTrip(w, 64, true);
     }
 
-    @Property(tries = 2000)
+    @Property(tries = 2000, seed = "20261203")
     void arbitraryWordsNeverCrash(@ForAll int w) {
         roundTrip(w, 32, true);
         roundTrip(w, 64, false);
