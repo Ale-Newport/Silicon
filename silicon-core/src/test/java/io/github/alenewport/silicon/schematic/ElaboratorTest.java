@@ -206,4 +206,15 @@ class ElaboratorTest {
         assertTrue(e.diagnostics().stream().anyMatch(d -> d.partId().equals("u1") && d.message().contains("Bit width")),
                 e.diagnostics().toString());
     }
+
+    @Test
+    void totalMemorySizeIsBounded() {
+        Project p = new Project("mem");
+        Schematic s = p.addCircuit(new Schematic("main"));
+        int n = 17;  // 2^24 words fill sixteen 2^20-word RAMs
+        for (int i = 0; i < n; i++) s.add(new Part("r" + i, "RAM", new Point(0, 20 * i)).set("addrBits", 20));
+        Elaboration e = Elaborator.elaborate(p);
+        assertEquals(1, e.diagnostics().size(), e.diagnostics().toString());
+        assertTrue(e.diagnostics().getFirst().message().contains("words in total"));
+    }
 }
