@@ -343,6 +343,41 @@ error: step budget of 50 exhausted; raise it with --max-steps
 [exit 124]
 ```
 
+## `silicon boot`
+
+Boots [SiliconOS](os.md) on the simulated RISC-V computer (RV32, 64 MiB RAM) with the serial
+console on the terminal. Type shell commands such as `help`, `ls`, `cat readme.txt`, `hello` or
+`bench`; `exit [CODE]` powers the machine off and becomes the exit status.
+
+```
+$ printf 'hello docs\nexit 0\n' | silicon boot
+SiliconOS firmware
+firmware: RAM 64 MiB, kernel 25472 bytes at 80100000
+SiliconOS kernel (hart 0)
+mem: 65536 KiB RAM, kernel 42 KiB, 16052 free pages, heap 256 KiB
+fs: 8192 sectors, 64 directory entries, framebuffer 320x240
+
+SiliconOS shell. Type 'help' for commands.
+$ hello docs
+Hello from SiliconOS user space! (pid 2)
+argv[1] = docs
+$ exit 0
+bye
+[kernel] init exited with status 0, powering off
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--write-disk FILE` | Write the built-in disk image to `FILE` and exit. |
+| `--disk FILE` | Boot from an SFS disk image instead of the built-in one (it must contain a kernel). |
+| `--save-disk FILE` | When the run ends, write the disk (with files the guest created or removed) to `FILE`. |
+| `--max-cycles N` | Guest cycle budget, 0 = unlimited (default). Exit status 124 when it runs out. |
+| `--idle-cycles N` | Once standard input has ended, stop after the guest has printed nothing for `N` cycles (default 50,000,000 = 5 s of guest time). |
+
+Input typed before the shell's first prompt is held back until the prompt appears, so piped
+scripts work. The framebuffer, keyboard and mouse are not connected in this text mode, so the
+`gui` program has nothing to show.
+
 ## `silicon sim`
 
 ```

@@ -12,7 +12,7 @@ import picocli.CommandLine.Command;
 @Command(name = "silicon", mixinStandardHelpOptions = true, versionProvider = SiliconCli.Version.class,
         description = "Headless simulation, compilation and testing for Silicon virtual computers.",
         subcommands = {SimCommand.class, AsmCommand.class, LinkCommand.class, DisasmCommand.class, CcCommand.class, RunCommand.class,
-                IsaCommand.class, CommandLine.HelpCommand.class})
+                IsaCommand.class, BootCommand.class, CommandLine.HelpCommand.class})
 public final class SiliconCli implements Runnable {
     static final class Version implements CommandLine.IVersionProvider {
         @Override

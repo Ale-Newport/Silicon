@@ -133,7 +133,7 @@ final class RunCommand implements Callable<Integer> {
     }
 
     /** Copies standard input into a bounded queue on a daemon thread, so the guest never blocks the host. */
-    private static Thread startReader(InputStream in, BlockingQueue<Integer> queue, AtomicBoolean ended) {
+    static Thread startReader(InputStream in, BlockingQueue<Integer> queue, AtomicBoolean ended) {
         return Thread.ofPlatform().daemon().name("silicon-run-stdin").start(() -> {
             byte[] buf = new byte[4096];
             try {
