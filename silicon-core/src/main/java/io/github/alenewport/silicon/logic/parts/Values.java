@@ -26,4 +26,25 @@ final class Values {
         for (Value v : vs) if (!v.isFullyKnown()) return true;
         return false;
     }
+
+    /** {@code ifOne} when {@code cond} is 1, {@code ifZero} when 0, otherwise what both agree on. */
+    static Value choose(Value cond, Value ifOne, Value ifZero) {
+        if (cond.isOne()) return ifOne;
+        if (cond.isZero()) return ifZero;
+        return merge(ifOne, ifZero);
+    }
+
+    /**
+     * Rising-edge test with the same rules as {@link DFlipFlop}: 1 for a clean 0-to-1 transition,
+     * -1 when the clock moved to X or Z (an edge may have happened), 0 otherwise.
+     */
+    static int risingEdge(Value prev, Value clk) {
+        if (prev.isZero() && clk.isOne()) return 1;
+        return !clk.isFullyKnown() && !prev.equals(clk) ? -1 : 0;
+    }
+
+    /** Pessimistic {@code v + delta} modulo the width. */
+    static Value add(Value v, long delta) {
+        return v.isFullyKnown() ? Value.of(v.width(), v.val() + delta) : Value.allX(v.width());
+    }
 }
