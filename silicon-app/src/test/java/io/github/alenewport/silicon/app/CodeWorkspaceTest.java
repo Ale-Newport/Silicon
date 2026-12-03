@@ -11,13 +11,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.concurrent.atomic.AtomicReference;
 import javafx.application.Platform;
+import javafx.geometry.Bounds;
+import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.ListCell;
-import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.AfterEach;
@@ -41,8 +42,7 @@ class CodeWorkspaceTest {
         dir = Files.createTempDirectory("silicon-code-test");
         settings = Settings.isolated(dir.resolve("data"));
         win = new MainWindow(stage, settings);
-        win.show();
-        stage.toFront();
+        UiTestSupport.show(win);
     }
 
     @AfterEach
@@ -64,7 +64,7 @@ class CodeWorkspaceTest {
 
     private static void waitFor(String what, Supplier<Boolean> cond) {
         try {
-            WaitForAsyncUtils.waitFor(10, TimeUnit.SECONDS, () -> cond.get());
+            WaitForAsyncUtils.waitFor(UiTestSupport.TIMEOUT_SECONDS, TimeUnit.SECONDS, () -> cond.get());
         } catch (Exception e) {
             fail("timed out waiting for " + what);
         }
@@ -78,13 +78,21 @@ class CodeWorkspaceTest {
         return b;
     }
 
-    /** The list cell showing {@code text}, once one is rendered inside the list's visible area. */
-    private Node cellWithText(FxRobot r, Node parent, String text) {
-        Node[] found = new Node[1];
-        waitFor("a cell with " + text, () -> (found[0] = fx(r, () -> parent.lookupAll(".list-cell").stream()
-                .filter(n -> n instanceof ListCell<?> c && c.getText() != null && c.getText().contains(text) && c.getWidth() > 0
-                        && c.isVisible() && parent.localToScene(parent.getLayoutBounds()).contains(c.localToScene(c.getWidth() / 2, c.getHeight() / 2)))
-                .findFirst().orElse(null))) != null);
+    /**
+     * A screen point on the list cell showing {@code text}, once one is rendered there. The point is near the cell's
+     * left end and inside the list's viewport (not under a scroll bar), since a long cell may be wider than a narrow list.
+     */
+    private Point2D cellWithText(FxRobot r, Node list, String text) {
+        Point2D[] found = new Point2D[1];
+        waitFor("a cell with " + text, () -> (found[0] = fx(r, () -> {
+            Node view = list.lookup(".clipped-container");
+            Bounds visible = view.localToScreen(view.getLayoutBounds());
+            return list.lookupAll(".list-cell").stream()
+                    .filter(n -> n instanceof ListCell<?> c && c.getText() != null && c.getText().contains(text) && c.getWidth() > 0 && c.isVisible())
+                    .map(n -> n.localToScreen(Math.min(30, n.getLayoutBounds().getWidth() / 2), n.getLayoutBounds().getHeight() / 2))
+                    .filter(p -> p != null && visible.contains(p))
+                    .findFirst().orElse(null);
+        })) != null);
         return found[0];
     }
 
@@ -105,16 +113,16 @@ class CodeWorkspaceTest {
         assertTrue(fx(r, () -> c.area.getParagraph(4).getParagraphStyle().contains("error-line")), "the line is marked");
 
         r.interact(() -> c.area.moveTo(0));
-        Node cell = cellWithText(r, win.buildView(), "broken.sc:5:12");
-        assertNotNull(cell);
-        r.clickOn(cell);
+        r.clickOn(cellWithText(r, win.buildView(), "broken.sc:5:12"));
         waitFor("caret on the error", () -> fx(r, () -> c.area.getCurrentParagraph()) == 4);
         assertEquals(11, (int) fx(r, () -> c.area.getCaretColumn()));
-        assertTrue(fx(r, () -> c.area.isFocused()));
+        assertSame(c.area, fx(r, () -> win.stage().getScene().getFocusOwner()), "the editor has the focus within the window");
 
         // Fix it by typing, then save the plain file.
-        r.interact(() -> c.area.selectRange(4, 11, 4, 18));
-        r.write("0");
+        r.interact(() -> {
+            c.area.selectRange(4, 11, 4, 18);
+            UiTestSupport.typeOn(c.area, "0");
+        });
         assertTrue(fx(r, c::isDirty));
         assertTrue(fx(r, () -> win.save()));
         assertEquals(fx(r, c::text), Files.readString(file));
@@ -139,7 +147,7 @@ class CodeWorkspaceTest {
         waitFor("the prompt", () -> fx(r, () -> win.console().text()).contains("Name? "));
         waitFor("waiting for input", () -> win.programs().snapshot().state() == ProgramEngine.State.WAITING_INPUT);
         r.clickOn(win.console().input());
-        r.write("Ada").push(KeyCode.ENTER);
+        r.interact(() -> UiTestSupport.typeOn(win.console().input(), "Ada\n"));
         waitFor("the greeting", () -> fx(r, () -> win.console().text()).contains("Hello, Ada!"));
         waitFor("exit", () -> fx(r, () -> win.console().text()).contains("exit code 3"));
         assertEquals(ProgramEngine.State.HALTED, win.programs().snapshot().state());
@@ -167,9 +175,7 @@ class CodeWorkspaceTest {
             for (int i = 0; i < list.getItems().size(); i++)
                 if ("loop".equals(list.getItems().get(i).label())) list.scrollTo(i);
         });
-        Node addi = cellWithText(r, win.cpuView().disassembly(), "loop: addi");
-        assertNotNull(addi, "loop label in the disassembly");
-        r.clickOn(addi);
+        r.clickOn(cellWithText(r, win.cpuView().disassembly(), "loop: addi"));
         waitFor("breakpoint set", () -> win.programs().snapshot().breakpoints().size() == 1);
         long bp = win.programs().snapshot().breakpoints().iterator().next();
         r.clickOn(fx(r, () -> win.cpuView().lookupAll(".button").stream().filter(b -> "Run".equals(((Button) b).getText())).findFirst().orElseThrow()));
