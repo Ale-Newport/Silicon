@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/Ale-Newport/Silicon/discussions
+    about: Ask questions and share circuits, programs and ideas in Discussions.
+  - name: Security vulnerability
+    url: https://github.com/Ale-Newport/Silicon/security/advisories/new
+    about: Report security problems privately.
