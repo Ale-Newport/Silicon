@@ -148,6 +148,7 @@ class FrontEndTest {
         err("void f(int x) { switch (x) { case 1: case 1: break; } }", "duplicate case value 1");
         err("int g(int a) { return a; } int f() { return g(1, 2); }", "wrong number of arguments");
         err("struct S { int a; }; int f(struct S* s) { return s->b; }", "has no field 'b'");
+        err("struct Q { int v; }; struct Q q; int* p = &q.nofield;", "has no field 'nofield'");
         err("struct S { int a; }; int f(struct S s) { return 0; }", "pass a pointer");
         err("int x; int x;", "redefinition of 'x'");
         err("int f(); char f() { return 1; }", "conflicting types");
