@@ -181,6 +181,8 @@ final class HdlElaborator {
                 Ev ev = c.rvalue(e, port.width());
                 deferred.add(() -> addAssign(cp + port.name + "@port", whole(port), ev, reads(c, e), 0));
             } else {
+                if (!(e instanceof Id || e instanceof Index || e instanceof Range || e instanceof Concat))
+                    throw err(e.pos(), "output port '" + port.name + "' of '" + cm.name() + "' must connect to a net, a select of one or a concatenation");
                 Lvalue lv = c.lvalue(e, false);
                 deferred.add(() -> addAssign(cp + port.name + "@port", lv, sim -> Ops.ext(port.read(), lv.width(), port.signed), List.of(port.net), 0));
             }
