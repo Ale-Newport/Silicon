@@ -169,7 +169,7 @@ public final class VerilogExporter {
                     if (!p.type().equals(dir)) continue;
                     int g = find(parent, ids.get(p.pinPosition(pins.get(p).getFirst().offset())));
                     Part first = portOf.putIfAbsent(g, p);
-                    if (first == null) netOf.put(g, newNet(e.getValue(), PartLibrary.WIDTH.intValue(p)));
+                    if (first == null) netOf.put(g, newNet(e.getValue()));
                     else if (dir.equals(PartLibrary.PIN_IN))
                         throw new IllegalArgumentException("circuit '" + s.name() + "': input ports '" + ports.get(first) + "' and '" + e.getValue() + "' are shorted together");
                     else body.append("  assign ").append(e.getValue()).append(" = ").append(ports.get(first)).append(";\n");
@@ -186,7 +186,7 @@ public final class VerilogExporter {
                     Integer n = netOf.get(g);
                     if (n == null) {
                         String label = p.type().equals(PartLibrary.TUNNEL) ? PartLibrary.TUNNEL_LABEL.value(p) : "n_" + p.id() + "_" + ps.get(k).name();
-                        n = newNet(names.unique(label), ps.get(k).width());
+                        n = newNet(names.unique(label));
                         netOf.put(g, n);
                         decls.append("  wire ").append(range(ps.get(k).width())).append(netName.get(n)).append(";\n");
                     }
@@ -197,7 +197,7 @@ public final class VerilogExporter {
             }
         }
 
-        private int newNet(String name, int width) {
+        private int newNet(String name) {
             netName.add(name);
             driven.add(false);
             return netName.size() - 1;

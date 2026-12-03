@@ -87,7 +87,7 @@ interface Target {
         return switch (p) {
             case Toolchain.RiscvProgram r -> new Riscv(r);
             case Toolchain.IsaProgram i -> new Isa(i);
-            case Toolchain.VerilogProgram v -> throw new IllegalArgumentException("Verilog runs as a testbench, not on a CPU");
+            case Toolchain.VerilogProgram _ -> throw new IllegalArgumentException("Verilog runs as a testbench, not on a CPU");
         };
     }
 
