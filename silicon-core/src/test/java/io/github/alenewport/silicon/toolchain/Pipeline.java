@@ -31,20 +31,22 @@ final class Pipeline {
     /** How the guest stopped: exit code, a0 (main's full result for SiliconC programs) and UART output. */
     record Run(RiscvMachine.StopReason stop, int exitCode, int a0, String out, long steps) { }
 
-    /** Compiles {@code sources} (with lib/string.sc and lib/fmt.sc) to RV32IM assembly with a bare-metal _start. */
+    /** Compiles {@code sources} (with lib/string.sc, lib/fmt.sc and lib/uart.sc) to RV32IM assembly with a bare-metal _start. */
     static String compile(SiliconC.Options level, Source... sources) {
         List<Source> all = new ArrayList<>(List.of(sources));
-        for (String lib : List.of("lib/string.sc", "lib/fmt.sc")) all.add(Source.resource(lib));
+        for (String lib : List.of("lib/string.sc", "lib/fmt.sc", "lib/uart.sc")) all.add(Source.resource(lib));
         SiliconC.Result r = SiliconC.compile(all, level.withBareMetal(STACK_TOP, (int) RiscvMachine.SYSCON_BASE));
         assertTrue(r.ok(), () -> r.diagnostics().toString());
         return r.assembly();
     }
 
-    /** Assembles RV32 sources, round-trips each object through an ELF relocatable, links and writes an executable. */
-    static byte[] build(String... asmSources) {
+    static byte[] build(String... asmSources) { return build(32, asmSources); }
+
+    /** Assembles sources, round-trips each object through an ELF relocatable, links and writes an executable. */
+    static byte[] build(int xlen, String... asmSources) {
         List<ObjectFile> objs = new ArrayList<>();
         for (int i = 0; i < asmSources.length; i++) {
-            ObjectFile o = Assembler.assemble("in" + i + ".s", asmSources[i], 32);
+            ObjectFile o = Assembler.assemble("in" + i + ".s", asmSources[i], xlen);
             objs.add(ElfObjects.toObject(ElfFile.parse(ElfWriter.relocatable(o)), "in" + i + ".o"));
         }
         return ElfWriter.executable(Linker.link(objs));
@@ -52,8 +54,9 @@ final class Pipeline {
 
     /** Loads an ELF executable into a fresh machine and runs it, feeding {@code input} to the UART. */
     static Run run(byte[] elf, String input) {
-        RiscvMachine m = new RiscvMachine(32, RAM);
-        ElfLoader.Program p = ElfLoader.load(ElfFile.parse(elf), m.bus());
+        ElfFile file = ElfFile.parse(elf);
+        RiscvMachine m = new RiscvMachine(file.xlen(), RAM);
+        ElfLoader.Program p = ElfLoader.load(file, m.bus());
         m.cpu().reset(p.entry());
         byte[] in = input.getBytes(StandardCharsets.UTF_8);
         int fed = 0;
