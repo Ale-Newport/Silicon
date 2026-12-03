@@ -57,6 +57,7 @@ final class WelcomePage extends ScrollPane {
             gallery.getChildren().add(card);
         }
         VBox box = new VBox(14, title, subtitle, actions, recentTitle, recent, galleryTitle, gallery);
+        box.getChildren().add(3, win.pages().welcomeCards());
         box.setPadding(new Insets(48, 56, 48, 56));
         box.setMaxWidth(1100);
         setContent(box);

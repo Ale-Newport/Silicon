@@ -98,6 +98,7 @@ final class MainWindow {
     private final TabPane editors = new TabPane();
     private final Tab plusTab = new Tab("+");
     private final TabPane tools = new TabPane();
+    private final Pages pages = new Pages(this, root, center); // the Computer tab and other full-size pages
     private final Palette palette;
     private final Inspector inspector;
     private final DiagnosticsView diagnostics;
@@ -192,6 +193,7 @@ final class MainWindow {
         timer.stop();
         autosave.stop();
         engine.close();
+        pages.dispose();
         io.execute(() -> {
             try {
                 recovery.clear();
@@ -217,6 +219,7 @@ final class MainWindow {
     boolean isDark() { return dark; }
     String lastError() { return lastError; }
     boolean welcomeVisible() { return welcome.isVisible(); }
+    Pages pages() { return pages; }
 
     PartType typeOf(Part p) { return doc.project().typeOf(p, library); }
 
@@ -408,6 +411,7 @@ final class MainWindow {
 
     void showWelcome(boolean on) {
         if (on) welcome.refresh();
+        if (on) pages.showMain();
         welcome.setVisible(on);
         workspace.setVisible(!on);
         if (!on) {
@@ -563,7 +567,7 @@ final class MainWindow {
 
     private void onCanvas(java.util.function.Consumer<CircuitCanvas> action) {
         EditorTab t = activeTab();
-        if (t != null && textFocus() == null && !welcome.isVisible()) action.accept(t.canvas);
+        if (t != null && textFocus() == null && !welcome.isVisible() && pages.showingMain()) action.accept(t.canvas);
     }
 
     void copy() {
@@ -973,6 +977,7 @@ final class MainWindow {
                 item("Keyboard Shortcuts", sc(KeyCode.SLASH), this::showShortcuts),
                 item("About Silicon", null, this::showAbout));
         menuBar.getMenus().addAll(file, edit, view, sim, help);
+        menuBar.getMenus().add(menuBar.getMenus().size() - 1, pages.menu());
         menuBar.setUseSystemMenuBar(System.getProperty("os.name", "").toLowerCase().contains("mac") && !Boolean.getBoolean("silicon.inWindowMenu"));
     }
 
