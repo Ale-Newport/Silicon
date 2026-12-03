@@ -37,6 +37,16 @@ class DisasmCommandTest {
     }
 
     @Test
+    void labelsEachCodeSectionWithItsOwnSymbols(@TempDir Path dir) throws Exception {
+        Path src = dir.resolve("two.s");
+        Files.writeString(src, ".text\nfirst: nop\n.section .text.b, \"ax\"\nsecond: ret\n");
+        Cli.run("asm", src.toString()).ok();
+        String listing = Cli.run("disasm", dir.resolve("two.o").toString()).ok();
+        assertTrue(listing.contains("section .text:\nfirst:\n"), listing);
+        assertTrue(listing.contains("section .text.b:\nsecond:\n"), listing);
+    }
+
+    @Test
     void reportsBadInput(@TempDir Path dir) throws Exception {
         Cli.run("disasm", dir.resolve("nothing").toString()).fails(1, "nothing: no such file");
         Path bad = dir.resolve("bad.elf");
