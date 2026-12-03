@@ -25,6 +25,11 @@ final class Recovery {
     record Candidate(Path file, Path original, FileTime saved) {
         Project load() throws IOException { return ProjectIO.load(file); }
 
+        /** True when the original file was saved after this autosave, so restoring over it would lose work. */
+        boolean originalIsNewer() throws IOException {
+            return original != null && Files.exists(original) && Files.getLastModifiedTime(original).compareTo(saved) > 0;
+        }
+
         void discard() throws IOException {
             Files.deleteIfExists(file);
             Files.deleteIfExists(originFile(file));

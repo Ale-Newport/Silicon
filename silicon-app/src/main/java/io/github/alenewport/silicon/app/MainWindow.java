@@ -537,12 +537,19 @@ final class MainWindow {
         }
         if (found.isEmpty()) return;
         Recovery.Candidate c = found.getFirst();
+        boolean stale;
+        try {
+            stale = c.originalIsNewer();
+        } catch (IOException e) {
+            stale = false;
+        }
         ButtonType restore = new ButtonType("Recover", ButtonBar.ButtonData.YES);
         ButtonType discard = new ButtonType("Discard", ButtonBar.ButtonData.NO);
         ButtonType later = new ButtonType("Decide Later", ButtonBar.ButtonData.CANCEL_CLOSE);
         String when = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").format(c.saved().toInstant().atZone(ZoneId.systemDefault()));
         Alert a = new Alert(Alert.AlertType.CONFIRMATION, "Silicon did not shut down cleanly. Unsaved work on "
-                + (c.original() == null ? "an untitled project" : c.original().getFileName().toString()) + " was autosaved at " + when + ".",
+                + (c.original() == null ? "an untitled project" : c.original().getFileName().toString()) + " was autosaved at " + when + "."
+                + (stale ? " The file was saved again after that; the recovered copy opens untitled so it cannot overwrite the newer save." : ""),
                 restore, discard, later);
         a.initOwner(stage);
         a.setTitle("Recover unsaved work");
@@ -550,7 +557,7 @@ final class MainWindow {
         Optional<ButtonType> r = a.showAndWait();
         try {
             if (r.isPresent() && r.get() == restore) {
-                Document d = new Document(c.load(), c.original());
+                Document d = new Document(c.load(), stale ? null : c.original());
                 d.markRecovered();
                 setDocument(d);
                 showWelcome(false);
