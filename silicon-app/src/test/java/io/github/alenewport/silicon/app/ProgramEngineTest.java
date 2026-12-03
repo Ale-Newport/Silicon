@@ -43,6 +43,17 @@ class ProgramEngineTest {
     }
 
     @Test
+    void eachRunStartsTheNewProgram() throws Exception {
+        engine.start(sc("int main() { while (1); }"), true, b -> { }, r -> { });
+        waitFor(ProgramEngine.State.RUNNING);
+        engine.start(sc("int main() { return 3; }"), true, b -> { }, r -> { });
+        assertTrue(waitFor(ProgramEngine.State.HALTED).message().startsWith("Finished with exit code 3"));
+        engine.start(sc("int main() { return 4; }"), true, b -> { }, r -> { });
+        engine.sync();
+        assertTrue(waitFor(ProgramEngine.State.HALTED).message().startsWith("Finished with exit code 4"), engine.snapshot().message());
+    }
+
+    @Test
     void endlessLoopsStopAtTheBudgetAndCanBePausedAndStepped() throws Exception {
         engine.setBudget(250_000);
         engine.start(sc("int main() { int i = 0; while (1) i++; }"), true, b -> assertTrue(b.ok(), b.diagnostics().toString()), r -> { });
