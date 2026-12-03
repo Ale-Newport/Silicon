@@ -13,11 +13,13 @@ import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Crash recovery. While a document has unsaved changes it is autosaved to
  * {@code recovery-<pid>.silicon} in the data directory; a clean exit or a save deletes the file.
- * A recovery file whose process is no longer running is therefore left over from an unclean exit.
+ * A recovery file whose process is no longer running (or whose pid now belongs to a process started
+ * after the file was written) is therefore left over from an unclean exit.
  * Per-process files keep several running instances from overwriting each other.
  */
 final class Recovery {
@@ -82,6 +84,15 @@ final class Recovery {
         Files.deleteIfExists(originFile(file()));
     }
 
+    /**
+     * True when no running process wrote a file last modified at {@code saved}: either no process has
+     * that pid, or the one that has it (possibly this one, after a reboot) started later.
+     */
+    static boolean isOrphan(long owner, FileTime saved) {
+        Optional<ProcessHandle> h = ProcessHandle.of(owner).filter(ProcessHandle::isAlive);
+        return h.isEmpty() || h.get().info().startInstant().map(start -> start.isAfter(saved.toInstant())).orElse(false);
+    }
+
     /** Autosaves left behind by processes that are no longer running, newest first. */
     List<Candidate> orphans() throws IOException {
         List<Candidate> out = new ArrayList<>();
@@ -95,10 +106,11 @@ final class Recovery {
                 } catch (NumberFormatException e) {
                     continue;
                 }
-                if (owner == pid || ProcessHandle.of(owner).map(ProcessHandle::isAlive).orElse(false)) continue;
+                FileTime saved = Files.getLastModifiedTime(f);
+                if (!isOrphan(owner, saved)) continue;
                 Path origin = originFile(f);
                 Path original = Files.exists(origin) ? Path.of(Files.readString(origin, StandardCharsets.UTF_8).trim()) : null;
-                out.add(new Candidate(f, original, Files.getLastModifiedTime(f)));
+                out.add(new Candidate(f, original, saved));
             }
         }
         out.sort(Comparator.comparing(Candidate::saved).reversed());
