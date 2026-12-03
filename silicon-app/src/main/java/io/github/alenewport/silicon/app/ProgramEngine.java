@@ -245,11 +245,16 @@ final class ProgramEngine implements AutoCloseable {
         budgetLeft = budget;
         long gen = ++generation;
         setState(State.RUNNING, "Running (at most " + budget + " instructions).");
-        worker.execute(() -> slice(gen));
+        worker.execute(() -> slice(gen, false));
     }
 
-    private void slice(long gen) {
+    /** Runs one slice; {@code more} when it continues the previous one rather than starting a Run. */
+    private void slice(long gen, boolean more) {
         if (gen != generation || state != State.RUNNING) return;
+        if (more && breakpoints.contains(target.pc())) { // the last slice ended just before it, so run() would step over it
+            finish(Target.Stop.BREAKPOINT, State.PAUSED, "");
+            return;
+        }
         long before = target.instret();
         Target.Stop s;
         try {
@@ -263,7 +268,7 @@ final class ProgramEngine implements AutoCloseable {
         drainOutput();
         if (s == Target.Stop.BUDGET && budgetLeft > 0) {
             publish();
-            worker.execute(() -> slice(gen));
+            worker.execute(() -> slice(gen, true));
             return;
         }
         finish(s, State.BUDGET, "Stopped after " + budget + " instructions (the run budget). Press Run to continue.");

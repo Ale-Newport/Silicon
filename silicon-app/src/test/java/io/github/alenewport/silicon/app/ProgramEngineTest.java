@@ -106,6 +106,30 @@ class ProgramEngineTest {
     }
 
     @Test
+    void breakpointsAtASliceBoundaryStillStop() throws Exception {
+        for (int n = 49_998; n <= 50_000; n++) { // one of these reaches the breakpoint after exactly SLICE instructions
+            engine.start(new Toolchain.SourceFile("bp.s", SourceLang.RISCV_ASM, """
+                        .globl main
+                    main:
+                        li t0, %d
+                    loop:
+                        addi t0, t0, -1
+                        bnez t0, loop
+                    after:
+                        li a0, 5
+                        ret
+                    """.formatted(n), null), false, b -> { }, r -> { });
+            ProgramEngine.Snapshot s = waitFor(ProgramEngine.State.PAUSED);
+            long after = s.disassembly().stream().filter(l -> "after".equals(l.label())).findFirst().orElseThrow().address();
+            engine.toggleBreakpoint(after);
+            engine.resume();
+            engine.sync();
+            s = waitFor(ProgramEngine.State.PAUSED);
+            assertEquals(after, s.pc(), "n = " + n + ": " + s.message());
+        }
+    }
+
+    @Test
     void waitsForConsoleInputThenContinues() throws Exception {
         engine.start(sc("""
                 extern int putchar(int c);
