@@ -51,6 +51,29 @@ class ElaboratorTest {
     }
 
     @Test
+    void unwiredFlipFlopEnableAndResetUseTheirDefaults() {
+        Project p = new Project("ff");
+        Schematic s = p.addCircuit(new Schematic("ff"));
+        s.add(new Part("d", PartLibrary.PIN_IN, new Point(-12, 1)).set("label", "d"));    // pin (-10, 1)
+        s.add(new Part("clk", PartLibrary.PIN_IN, new Point(-12, 3)).set("label", "clk")); // pin (-10, 3)
+        s.add(new Part("r", "DFF", new Point(0, 0)));                                     // D (0,1) CLK (0,3) Q (5,1)
+        s.add(new Part("q", PartLibrary.PIN_OUT, new Point(10, 1)).set("label", "q"));
+        s.wire(-10, 1, 0, 1).wire(-10, 3, 0, 3).wire(5, 1, 10, 1);
+        Elaboration e = Elaborator.elaborate(p);
+        assertEquals(java.util.List.of(), e.diagnostics());
+        Simulator sim = new Simulator(e.netlist());
+        Probe q = (Probe) e.component("q");
+        for (int bit : new int[]{1, 0, 1}) {
+            e.inputs().get("d").set(sim, bit);
+            e.inputs().get("clk").set(sim, 0);
+            sim.settle();
+            e.inputs().get("clk").set(sim, 1);
+            sim.settle();
+            assertEquals(Value.of(bit == 1), q.value(), "EN unwired means enabled, RST unwired means not reset");
+        }
+    }
+
+    @Test
     void longInverterChainElaboratesQuickly() {
         int n = 20_001;  // odd, so the output is the inverted input
         Project p = new Project("chain");
