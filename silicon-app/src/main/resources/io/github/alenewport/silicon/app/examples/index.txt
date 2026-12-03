@@ -3,3 +3,5 @@ full-adder.silicon
 sr-latch.silicon
 counter.silicon
 tri-state-bus.silicon
+alu.silicon
+register-file.silicon
