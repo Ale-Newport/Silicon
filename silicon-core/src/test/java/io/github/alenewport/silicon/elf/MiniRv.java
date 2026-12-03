@@ -105,7 +105,7 @@ final class MiniRv {
                 case "srlw" -> r = (int) a >>> (b & 31);
                 case "sraw" -> r = (int) a >> (b & 31);
                 case "mul" -> r = a * b;
-                case "mulw" -> r = (int) a * (int) b;
+                case "mulw" -> r = (int) (a * b);
                 case "div", "divw" -> {
                     long p = op.name().equals("divw") ? (int) a : a, q = op.name().equals("divw") ? (int) b : b;
                     r = q == 0 ? -1 : p / q;
