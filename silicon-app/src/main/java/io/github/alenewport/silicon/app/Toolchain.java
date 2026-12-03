@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Builds workspace sources into runnable programs. Pure functions of their inputs, safe on any
@@ -33,7 +34,8 @@ import java.util.regex.Pattern;
  * a {@link RiscvMachine}: {@code __silicon_start} sets the stack and a trap vector, calls
  * {@code main} and passes its result to {@code exit}; weak {@code putchar}, {@code getchar} and
  * {@code exit} talk to the UART and the power-off device. An assembly program that defines
- * {@code _start} starts there instead.
+ * {@code _start} starts there instead. SiliconC programs are compiled with the same library
+ * {@code silicon cc} and {@code silicon run} use ({@code lib/*.sc} and {@code lib/csr.s}).
  */
 final class Toolchain {
     static final int RAM_SIZE = 1 << 20;
@@ -125,6 +127,19 @@ final class Toolchain {
             \tret
             """.formatted(STACK_TOP);
 
+    /**
+     * The SiliconC library silicon-cli compiles with every program, except that uart.sc's getchar,
+     * which polls the UART, is renamed: the runtime's getchar waits with WFI, which is how the app
+     * notices that a program is waiting for console input.
+     */
+    private static final List<Source> LIBRARY = Stream.of("lib/string.sc", "lib/fmt.sc", "lib/uart.sc", "lib/csr.sc").map(Source::resource).map(s -> {
+        if (!s.name().equals("lib/uart.sc")) return s;
+        String text = s.text().replace("int getchar() {", "int __silicon_uart_getchar() {");
+        if (text.equals(s.text())) throw new IllegalStateException("lib/uart.sc no longer defines getchar() as expected");
+        return new Source(s.name(), text);
+    }).toList();
+    private static final String CSR_ASM = Source.resource("lib/csr.s").text();
+
     private Toolchain() { }
 
     static Build build(SourceFile src) {
@@ -151,7 +166,7 @@ final class Toolchain {
             return new Build(List.of(new Diag(src.name(), 1, 1, true, "define a global 'main' (called by the runtime) or '_start'")), null);
         LinkedImage image;
         try {
-            image = link(obj, ownStart ? "_start" : START);
+            image = link(ownStart ? "_start" : START, obj);
         } catch (LinkException e) {
             return new Build(e.problems().stream().map(p -> new Diag(src.name(), 0, 0, true, p)).toList(), null);
         }
@@ -162,7 +177,9 @@ final class Toolchain {
     }
 
     private static Build buildSiliconC(SourceFile src) {
-        SiliconC.Result r = SiliconC.compile(List.of(new Source(src.name(), src.text())), SiliconC.Options.O1);
+        List<Source> sources = new ArrayList<>(List.of(new Source(src.name(), src.text())));
+        sources.addAll(LIBRARY);
+        SiliconC.Result r = SiliconC.compile(sources, SiliconC.Options.O1);
         List<Diag> diags = new ArrayList<>();
         for (var d : r.diagnostics()) diags.add(new Diag(d.pos().file(), d.pos().line(), d.pos().col(), d.isError(), d.message()));
         if (!r.ok()) return new Build(diags, null);
@@ -187,7 +204,7 @@ final class Toolchain {
         }
         LinkedImage image;
         try {
-            image = link(obj, START);
+            image = link(START, obj, Assembler.assemble("lib/csr.s", CSR_ASM, 32));
         } catch (LinkException e) {
             for (String p : e.problems()) diags.add(new Diag(src.name(), 0, 0, true, p));
             return new Build(diags, null);
@@ -200,9 +217,10 @@ final class Toolchain {
         return new Build(diags, new RiscvProgram(image, lines, image.symbol(TRAP)));
     }
 
-    private static LinkedImage link(ObjectFile user, String entry) {
-        ObjectFile runtime = Assembler.assemble(RUNTIME_FILE, RUNTIME, 32);
-        LinkedImage image = Linker.link(List.of(runtime, user), RiscvMachine.RAM_BASE, entry);
+    private static LinkedImage link(String entry, ObjectFile... objects) {
+        List<ObjectFile> all = new ArrayList<>(List.of(Assembler.assemble(RUNTIME_FILE, RUNTIME, 32)));
+        all.addAll(List.of(objects));
+        LinkedImage image = Linker.link(all, RiscvMachine.RAM_BASE, entry);
         if (image.memSize() > RAM_SIZE - 64 * 1024)
             throw new LinkException(List.of("the program needs " + image.memSize() + " bytes; at most " + (RAM_SIZE - 64 * 1024) + " fit beside the stack"));
         return image;
