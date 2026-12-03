@@ -1,0 +1,219 @@
+package io.github.alenewport.silicon.app;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import io.github.alenewport.silicon.schematic.ProjectIO;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.ListCell;
+import javafx.scene.input.KeyCode;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.testfx.api.FxRobot;
+import org.testfx.framework.junit5.ApplicationExtension;
+import org.testfx.framework.junit5.Start;
+import org.testfx.util.WaitForAsyncUtils;
+
+/** Drives the code workspace in the real window: open, build, jump to errors, run, console, CPU view. */
+@ExtendWith(ApplicationExtension.class)
+class CodeWorkspaceTest {
+    private MainWindow win;
+    private Settings settings;
+    private Path dir;
+
+    @Start
+    void start(Stage stage) throws Exception {
+        System.setProperty("silicon.inWindowMenu", "true");
+        dir = Files.createTempDirectory("silicon-code-test");
+        settings = Settings.isolated(dir.resolve("data"));
+        win = new MainWindow(stage, settings);
+        win.show();
+        stage.toFront();
+    }
+
+    @AfterEach
+    void stop(FxRobot r) {
+        r.interact(() -> {
+            for (Window w : List.copyOf(Window.getWindows())) if (w != win.stage() && w instanceof Stage s) s.close();
+            win.doc().markSaved(win.doc().file());
+            win.dispose();
+        });
+        settings.discard();
+    }
+
+    private <T> T fx(FxRobot r, Supplier<T> s) {
+        Object[] out = new Object[1];
+        r.interact(() -> out[0] = s.get());
+        @SuppressWarnings("unchecked") T t = (T) out[0];
+        return t;
+    }
+
+    private static void waitFor(String what, Supplier<Boolean> cond) {
+        try {
+            WaitForAsyncUtils.waitFor(10, TimeUnit.SECONDS, () -> cond.get());
+        } catch (Exception e) {
+            fail("timed out waiting for " + what);
+        }
+    }
+
+    /** A toolbar button of a code tab, once it is laid out on screen. */
+    private Button toolButton(FxRobot r, CodeTab c, String text) {
+        Button b = fx(r, () -> c.tab.getContent().lookupAll(".button").stream().map(n -> (Button) n)
+                .filter(x -> text.equals(x.getText())).findFirst().orElseThrow());
+        waitFor(text + " on screen", () -> fx(r, () -> b.getScene() != null && b.isVisible() && b.getWidth() > 0 && b.localToScreen(0, 0) != null));
+        return b;
+    }
+
+    /** The list cell showing {@code text}, once one is rendered inside the list's visible area. */
+    private Node cellWithText(FxRobot r, Node parent, String text) {
+        Node[] found = new Node[1];
+        waitFor("a cell with " + text, () -> (found[0] = fx(r, () -> parent.lookupAll(".list-cell").stream()
+                .filter(n -> n instanceof ListCell<?> c && c.getText() != null && c.getText().contains(text) && c.getWidth() > 0
+                        && c.isVisible() && parent.localToScene(parent.getLayoutBounds()).contains(c.localToScene(c.getWidth() / 2, c.getHeight() / 2)))
+                .findFirst().orElse(null))) != null);
+        return found[0];
+    }
+
+    @Test
+    void openASourceFileBuildWithAnErrorAndJumpToIt(FxRobot r) throws Exception {
+        Path file = dir.resolve("broken.sc");
+        Files.writeString(file, "extern int putchar(int c);\n\nint main() {\n    putchar('A');\n    return missing;\n}\n");
+        CodeTab c = fx(r, () -> win.openCodeFile(file));
+        assertNotNull(c);
+        assertEquals(SourceLang.SILICONC, c.lang());
+        assertSame(c, fx(r, () -> win.activeCode()));
+        assertTrue(fx(r, () -> c.area.getStyleSpans(0, 6).getStyleSpan(0).getStyle().contains("keyword")), "extern is highlighted");
+
+        r.clickOn(toolButton(r, c, "Build"));
+        waitFor("the build error", () -> fx(r, () -> win.buildView().getItems().size()) == 1);
+        Toolchain.Diag d = fx(r, () -> win.buildView().getItems().getFirst());
+        assertEquals("broken.sc:5:12: error: undeclared identifier 'missing'", d.toString());
+        assertTrue(fx(r, () -> c.area.getParagraph(4).getParagraphStyle().contains("error-line")), "the line is marked");
+
+        r.interact(() -> c.area.moveTo(0));
+        Node cell = cellWithText(r, win.buildView(), "broken.sc:5:12");
+        assertNotNull(cell);
+        r.clickOn(cell);
+        waitFor("caret on the error", () -> fx(r, () -> c.area.getCurrentParagraph()) == 4);
+        assertEquals(11, (int) fx(r, () -> c.area.getCaretColumn()));
+        assertTrue(fx(r, () -> c.area.isFocused()));
+
+        // Fix it by typing, then save the plain file.
+        r.interact(() -> c.area.selectRange(4, 11, 4, 18));
+        r.write("0");
+        assertTrue(fx(r, c::isDirty));
+        assertTrue(fx(r, () -> win.save()));
+        assertEquals(fx(r, c::text), Files.readString(file));
+        assertFalse(fx(r, c::isDirty));
+    }
+
+    @Test
+    void runAProgramAndUseTheConsole(FxRobot r) {
+        CodeTab c = fx(r, () -> win.openUntitledCode("greet.sc", """
+                extern int putchar(int c);
+                extern int getchar();
+                void print(char* s) { while (*s) putchar(*s++); }
+                int main() {
+                    print("Name? ");
+                    int n = 0;
+                    while (1) { int ch = getchar(); if (ch == '\\n') break; if (n == 0) print("Hello, "); putchar(ch); n++; }
+                    print("!\\n");
+                    return n;
+                }
+                """));
+        r.clickOn(toolButton(r, c, "Run"));
+        waitFor("the prompt", () -> fx(r, () -> win.console().text()).contains("Name? "));
+        waitFor("waiting for input", () -> win.programs().snapshot().state() == ProgramEngine.State.WAITING_INPUT);
+        r.clickOn(win.console().input());
+        r.write("Ada").push(KeyCode.ENTER);
+        waitFor("the greeting", () -> fx(r, () -> win.console().text()).contains("Hello, Ada!"));
+        waitFor("exit", () -> fx(r, () -> win.console().text()).contains("exit code 3"));
+        assertEquals(ProgramEngine.State.HALTED, win.programs().snapshot().state());
+    }
+
+    @Test
+    void debugInTheCpuViewWithABreakpoint(FxRobot r) {
+        CodeTab c = fx(r, () -> win.openUntitledCode("count.s", """
+                    .globl main
+                main:
+                    li a0, 0
+                loop:
+                    addi a0, a0, 1
+                    li t0, 5
+                    blt a0, t0, loop
+                    ret
+                """));
+        r.clickOn(toolButton(r, c, "Debug"));
+        waitFor("stopped at main", () -> win.programs().snapshot().state() == ProgramEngine.State.PAUSED);
+        waitFor("CPU view shows it", () -> fx(r, () -> win.cpuView().disassembly().getItems().size()) > 0);
+        assertTrue(fx(r, () -> c.area.getParagraph(2).getParagraphStyle().contains("current-line")), "the editor shows the pc's line");
+
+        r.interact(() -> {
+            var list = win.cpuView().disassembly();
+            for (int i = 0; i < list.getItems().size(); i++)
+                if ("loop".equals(list.getItems().get(i).label())) list.scrollTo(i);
+        });
+        Node addi = cellWithText(r, win.cpuView().disassembly(), "loop: addi");
+        assertNotNull(addi, "loop label in the disassembly");
+        r.clickOn(addi);
+        waitFor("breakpoint set", () -> win.programs().snapshot().breakpoints().size() == 1);
+        long bp = win.programs().snapshot().breakpoints().iterator().next();
+        r.clickOn(fx(r, () -> win.cpuView().lookupAll(".button").stream().filter(b -> "Run".equals(((Button) b).getText())).findFirst().orElseThrow()));
+        waitFor("hit the breakpoint", () -> win.programs().snapshot().pc() == bp && win.programs().snapshot().state() == ProgramEngine.State.PAUSED);
+        r.interact(win.programs()::step);
+        waitFor("a0 is 1 after one step", () -> win.programs().snapshot().registers().stream().anyMatch(x -> x.name().equals("a0") && x.value() == 1));
+        assertTrue(fx(r, () -> c.area.getParagraph(5).getParagraphStyle().contains("current-line")), "line 6 (li t0, 5) is current");
+        r.interact(() -> win.programs().toggleBreakpoint(bp));
+        r.interact(win.programs()::resume);
+        waitFor("finished", () -> win.programs().snapshot().state() == ProgramEngine.State.HALTED);
+        assertTrue(win.programs().snapshot().message().contains("exit code 5"), win.programs().snapshot().message());
+        assertTrue(fx(r, () -> win.cpuView().memoryText()).startsWith("800fff00"), fx(r, () -> win.cpuView().memoryText()));
+    }
+
+    @Test
+    void verilogTestbenchOutputAndWaveforms(FxRobot r) {
+        CodeTab c = fx(r, () -> win.openUntitledCode("and2.v", CodeTab.template(SourceLang.VERILOG, null)));
+        assertEquals("tb_and2", fx(r, () -> c.source().target()));
+        r.clickOn(toolButton(r, c, "Run Testbench"));
+        waitFor("$display output", () -> fx(r, () -> win.console().text()).contains("a=1 b=1 y=1"));
+        assertTrue(fx(r, () -> win.console().text()).contains("$finish at time 30"));
+        assertTrue(fx(r, () -> win.timing().showingRecording()));
+    }
+
+    @Test
+    void projectSourcesAreSavedInTheProject(FxRobot r) throws Exception {
+        r.interact(() -> win.newProject());
+        assertNull(fx(r, () -> win.newSource("prog.asm")));
+        assertNotNull(fx(r, () -> win.newSource("prog.asm")), "duplicate names are refused");
+        assertNotNull(fx(r, () -> win.newSource("notes.txt")), "unknown extensions are refused");
+        CodeTab c = fx(r, () -> win.activeCode());
+        assertTrue(c.inProject());
+        r.interact(() -> c.area.appendText("; more\n"));
+        Path file = dir.resolve("with-source.silicon");
+        assertTrue(fx(r, () -> win.saveTo(file)));
+        var saved = ProjectIO.load(file).sources();
+        assertEquals(1, saved.size());
+        assertEquals("prog.asm", saved.getFirst().name());
+        assertEquals("isa-asm:nibble4", saved.getFirst().language());
+        assertTrue(saved.getFirst().text().endsWith("; more\n"));
+
+        r.interact(() -> {
+            win.newProject();
+            assertTrue(win.load(file));
+        });
+        assertTrue(fx(r, () -> win.codeTabs().isEmpty()), "sources open on demand");
+        CodeTab reopened = fx(r, () -> win.openProjectSource("prog.asm"));
+        assertEquals(fx(r, c::text), fx(r, reopened::text));
+        r.clickOn(toolButton(r, reopened, "Run"));
+        waitFor("halted", () -> win.programs().snapshot().state() == ProgramEngine.State.HALTED);
+        assertEquals("prog.asm on nibble4", win.programs().snapshot().title());
+    }
+}

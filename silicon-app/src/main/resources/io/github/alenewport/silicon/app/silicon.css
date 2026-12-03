@@ -202,3 +202,92 @@
 .terminal {
     -fx-font-size: 12px;
 }
+
+/* ---- code workspace: token colours meet WCAG AA on the editor background in both themes ---- */
+
+.code-editor {
+    -fx-font-family: "Menlo", "Consolas", "DejaVu Sans Mono", monospace;
+    -fx-font-size: 13px;
+    -fx-background-color: -fx-control-inner-background;
+    -sil-comment: #5b636d;
+    -sil-string: #1b6b2a;
+    -sil-number: #9a3c00;
+    -sil-keyword: #0b4fb3;
+    -sil-directive: #7a3e9d;
+    -sil-label: #00666b;
+    -sil-register: #8a5300;
+}
+
+.root.dark .code-editor {
+    -sil-comment: #9aa4ae;
+    -sil-string: #8fdc9b;
+    -sil-number: #ffb380;
+    -sil-keyword: #7cb7ff;
+    -sil-directive: #d7a6ff;
+    -sil-label: #6fd6d6;
+    -sil-register: #ffcc80;
+}
+
+.code-editor .text {
+    -fx-fill: -fx-text-inner-color;
+}
+
+.code-editor .caret {
+    -fx-stroke: -fx-text-inner-color;
+}
+
+.code-editor .selection {
+    -fx-fill: #1f6fd659;
+}
+
+.code-editor .comment { -fx-fill: -sil-comment; }
+.code-editor .string { -fx-fill: -sil-string; }
+.code-editor .number { -fx-fill: -sil-number; }
+.code-editor .keyword { -fx-fill: -sil-keyword; -fx-font-weight: bold; }
+.code-editor .directive { -fx-fill: -sil-directive; }
+.code-editor .asmlabel { -fx-fill: -sil-label; -fx-font-weight: bold; }
+.code-editor .register { -fx-fill: -sil-register; }
+
+.code-editor .lineno {
+    -fx-background-color: derive(-fx-control-inner-background, -4%);
+    -fx-text-fill: -sil-muted;
+    -fx-padding: 0 6 0 4;
+}
+
+.code-editor .error-line {
+    -fx-background-color: #d32f2f30;
+}
+
+.code-editor .warning-line {
+    -fx-background-color: #c7770030;
+}
+
+.code-editor .current-line {
+    -fx-background-color: #1f6fd640;
+}
+
+.mono, .mono .table-cell, .console-output, .console-input {
+    -fx-font-family: "Menlo", "Consolas", "DejaVu Sans Mono", monospace;
+}
+
+.console-bar {
+    -fx-padding: 4 6 4 6;
+    -fx-alignment: center-left;
+}
+
+.list-cell.pc-line {
+    -fx-background-color: #1f6fd633;
+    -fx-font-weight: bold;
+}
+
+.list-cell.breakpoint-line {
+    -fx-text-fill: -sil-error;
+}
+
+.list-cell:filled:selected.pc-line, .list-cell:filled:selected.breakpoint-line {
+    -fx-text-fill: -fx-selection-bar-text;
+}
+
+.cpu-state {
+    -fx-padding: 0 8 0 8;
+}

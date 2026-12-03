@@ -42,22 +42,32 @@ final class TimingDiagram extends BorderPane {
     private boolean updatingScroll;
     private final ScrollBar rows = new ScrollBar();
     private int firstRow;
+    /** A finished recording (a Verilog testbench) shown instead of the circuit's live signals, or null. */
+    private Recorder fixed;
+    private long fixedEnd;
+    private final Label source = new Label("Circuit");
 
     private int visibleRows() { return Math.max(1, (int) ((canvas.getHeight() - HEADER_H) / ROW_H)); }
 
-    private int maxFirstRow() { return Math.max(0, win.engine().recorder().size() - visibleRows()); }
+    private int maxFirstRow() { return Math.max(0, recorder().size() - visibleRows()); }
+
+    private Recorder recorder() { return fixed != null ? fixed : win.engine().recorder(); }
 
     TimingDiagram(MainWindow win) {
         this.win = win;
         Button watch = button("Watch Selection", "Add the selected wires and part pins", win::watchSelection);
         Button remove = button("Remove", "Remove the highlighted signal (Delete)", this::removeSelected);
-        Button clear = button("Clear", "Stop watching all signals", () -> win.engine().unwatchAll());
+        Button clear = button("Clear", "Stop watching all signals (or close a testbench recording)", () -> {
+            if (fixed != null) showLive();
+            else win.engine().unwatchAll();
+        });
         Button in = button("Zoom In", "Show less time", () -> zoom(2));
         Button out = button("Zoom Out", "Show more time", () -> zoom(0.5));
         follow.setSelected(true);
         follow.setTooltip(new Tooltip("Keep the latest simulation time in view"));
         follow.setOnAction(e -> dirty = true);
-        ToolBar bar = new ToolBar(watch, remove, clear, new Label("  "), in, out, follow);
+        source.getStyleClass().add("hint");
+        ToolBar bar = new ToolBar(watch, remove, clear, new Label("  "), in, out, follow, new Label("  "), source);
         bar.getStyleClass().add("tool-strip");
         setTop(bar);
         Pane holder = new Pane(canvas);
@@ -97,7 +107,7 @@ final class TimingDiagram extends BorderPane {
         canvas.setOnMousePressed(e -> {
             canvas.requestFocus();
             int r = firstRow + (int) ((e.getY() - HEADER_H) / ROW_H);
-            selectedRow = e.getY() > HEADER_H && r < win.engine().recorder().size() ? r : -1;
+            selectedRow = e.getY() > HEADER_H && r < recorder().size() ? r : -1;
             dirty = true;
         });
         canvas.setOnScroll(e -> {
@@ -113,7 +123,7 @@ final class TimingDiagram extends BorderPane {
             e.consume();
         });
         canvas.setOnKeyPressed(e -> {
-            int n = win.engine().recorder().size();
+            int n = recorder().size();
             switch (e.getCode()) {
                 case DELETE, BACK_SPACE -> removeSelected();
                 case UP -> selectedRow = Math.max(0, selectedRow - 1);
@@ -144,10 +154,39 @@ final class TimingDiagram extends BorderPane {
     }
 
     private void removeSelected() {
-        if (selectedRow >= 0) win.engine().unwatch(selectedRow);
+        if (selectedRow >= 0) {
+            if (fixed != null) fixed.remove(selectedRow);
+            else win.engine().unwatch(selectedRow);
+        }
         selectedRow = -1;
         dirty = true;
     }
+
+    /** Shows a finished recording that ends at time {@code end}, fitted to the view. */
+    void showRecording(Recorder r, long end, String title) {
+        fixed = r;
+        fixedEnd = end;
+        source.setText(title);
+        selectedRow = -1;
+        seenMod = -1;
+        follow.setSelected(false);
+        t0 = 0;
+        pxPerUnit = Math.max(0.001, Math.min(200, (Math.max(canvas.getWidth(), 600) - NAME_W - 20) / Math.max(1, end)));
+        dirty = true;
+    }
+
+    /** Back to the circuit's watched signals. */
+    void showLive() {
+        if (fixed == null) return;
+        fixed = null;
+        source.setText("Circuit");
+        selectedRow = -1;
+        seenMod = -1;
+        follow.setSelected(true);
+        dirty = true;
+    }
+
+    boolean showingRecording() { return fixed != null; }
 
     void zoom(double f) {
         double span = span();
@@ -163,11 +202,12 @@ final class TimingDiagram extends BorderPane {
 
     /** Called every animation pulse; redraws when new samples arrived or the view changed. */
     void pulse(SimEngine.Frame f) {
-        Recorder rec = win.engine().recorder();
-        if (rec.modCount() != seenMod || f.time() != now) {
+        Recorder rec = recorder();
+        long time = fixed != null ? fixedEnd : f.time();
+        if (rec.modCount() != seenMod || time != now) {
             seenMod = rec.modCount();
-            if (f.time() < now) t0 = 0;
-            now = f.time();
+            if (time < now && fixed == null) t0 = 0;
+            now = time;
             dirty = true;
         }
         if (!dirty || !isVisible() || canvas.getWidth() <= NAME_W) return;
