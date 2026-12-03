@@ -47,13 +47,14 @@ final class Rtl {
     }
 
     private static final Ex NOP = c -> { };
+    private static final int MAX_DEPTH = 200;
 
     private final IsaSpec spec;
     private final IsaSpec.Format format;
     private final Map<String, Integer> temps = new HashMap<>();
     private final List<int[]> tempTypes = new ArrayList<>();
     private List<Tok> toks;
-    private int p;
+    private int p, depth;
 
     Rtl(IsaSpec spec, IsaSpec.Format format) {
         this.spec = spec;
@@ -69,7 +70,7 @@ final class Rtl {
         } catch (Lexer.Error e) {
             throw new Error(e.off, e.getMessage());
         }
-        p = 0;
+        p = depth = 0;
         List<Ex> body = new ArrayList<>();
         while (peek().kind() != Kind.EOF) body.add(statement());
         return seq(body);
@@ -85,6 +86,11 @@ final class Rtl {
     // ---- tokens
 
     private Tok peek() { return toks.get(p); }
+
+    /** Counts one level of nesting; the compiled closures recurse as deep as the source nests. */
+    private void enter(int off) throws Error {
+        if (++depth > MAX_DEPTH) throw new Error(off, "nested too deeply (limit " + MAX_DEPTH + ")");
+    }
 
     private Tok next() { return toks.get(p++); }
 
@@ -138,7 +144,7 @@ final class Rtl {
     }
 
     private Ex ifStatement() throws Error {
-        next();
+        enter(next().off());
         expect("(");
         int at = peek().off();
         E cond = expr();
@@ -149,6 +155,7 @@ final class Rtl {
         if (accept("else")) other = peek().is("if") ? ifStatement() : block();
         Ev cv = cond.ev;
         Ex t = then, o = other;
+        depth--;
         if (other == NOP) return c -> { if (cv.ev(c) != 0) t.ex(c); };
         return c -> { if (cv.ev(c) != 0) t.ex(c); else o.ex(c); };
     }
@@ -343,37 +350,45 @@ final class Rtl {
         E c = lor();
         if (!accept("?")) return c;
         requireBit(c, at, "condition");
+        enter(at);
         E t = expr();
         expect(":");
         E f = ternary();
+        depth--;
         int w = Math.max(t.w, f.w);
         Ev cv = c.ev, tv = ext(t, w), fv = ext(f, w);
         return new E(x -> cv.ev(x) != 0 ? tv.ev(x) : fv.ev(x), w, t.signed && f.signed, false, 0);
     }
 
     private E lor() throws Error {
+        int d = depth;
         E a = land();
         while (peek().is("||")) {
             int at = next().off();
+            enter(at);
             E b = land();
             requireBit(a, at, "'||' operand");
             requireBit(b, at, "'||' operand");
             Ev x = a.ev, y = b.ev;
             a = bool(c -> x.ev(c) != 0 || y.ev(c) != 0);
         }
+        depth = d;
         return a;
     }
 
     private E land() throws Error {
+        int d = depth;
         E a = cmp();
         while (peek().is("&&")) {
             int at = next().off();
+            enter(at);
             E b = cmp();
             requireBit(a, at, "'&&' operand");
             requireBit(b, at, "'&&' operand");
             Ev x = a.ev, y = b.ev;
             a = bool(c -> x.ev(c) != 0 && y.ev(c) != 0);
         }
+        depth = d;
         return a;
     }
 
@@ -395,47 +410,62 @@ final class Rtl {
     }
 
     private E bor() throws Error {
+        int d = depth;
         E a = bxor();
-        while (peek().is("|")) { int at = next().off(); a = binary("|", a, bxor(), at); }
+        while (peek().is("|")) { int at = next().off(); enter(at); a = binary("|", a, bxor(), at); }
+        depth = d;
         return a;
     }
 
     private E bxor() throws Error {
+        int d = depth;
         E a = band();
-        while (peek().is("^")) { int at = next().off(); a = binary("^", a, band(), at); }
+        while (peek().is("^")) { int at = next().off(); enter(at); a = binary("^", a, band(), at); }
+        depth = d;
         return a;
     }
 
     private E band() throws Error {
+        int d = depth;
         E a = shift();
-        while (peek().is("&")) { int at = next().off(); a = binary("&", a, shift(), at); }
+        while (peek().is("&")) { int at = next().off(); enter(at); a = binary("&", a, shift(), at); }
+        depth = d;
         return a;
     }
 
     private E shift() throws Error {
+        int d = depth;
         E a = add();
         while (peek().is("<<") || peek().is(">>")) {
             Tok t = next();
+            enter(t.off());
             a = binary(t.text(), a, add(), t.off());
         }
+        depth = d;
         return a;
     }
 
     private E add() throws Error {
+        int d = depth;
         E a = mul();
         while (peek().is("+") || peek().is("-")) {
             Tok t = next();
+            enter(t.off());
             a = binary(t.text(), a, mul(), t.off());
         }
+        depth = d;
         return a;
     }
 
     private E mul() throws Error {
+        int d = depth;
         E a = unary();
         while (peek().is("*") || peek().is("/") || peek().is("%")) {
             Tok t = next();
+            enter(t.off());
             a = binary(t.text(), a, unary(), t.off());
         }
+        depth = d;
         return a;
     }
 
@@ -443,7 +473,9 @@ final class Rtl {
         Tok t = peek();
         if (t.is("-") || t.is("~") || t.is("!")) {
             next();
+            enter(t.off());
             E a = unary();
+            depth--;
             if (a.constant) {
                 long v = a.numeric();
                 return switch (t.text()) {
@@ -460,12 +492,17 @@ final class Rtl {
                 default -> new E(c -> x.ev(c) == 0 ? 1 : 0, 1, false, false, 0);
             };
         }
-        return postfix(primary());
+        int d = depth;
+        enter(t.off()); // brackets, calls and indexing nest through primary
+        E e = postfix(primary());
+        depth = d;
+        return e;
     }
 
     private E postfix(E e) throws Error {
         while (peek().is("[")) {
             int at = next().off();
+            enter(at);
             E hi = expr();
             E lo = hi;
             if (accept(":")) lo = expr();
