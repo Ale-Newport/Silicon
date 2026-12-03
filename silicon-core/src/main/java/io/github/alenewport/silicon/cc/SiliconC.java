@@ -44,6 +44,8 @@ public final class SiliconC {
         Diagnostics diag = new Diagnostics();
         try {
             Sema.Program p = Sema.analyze(Parser.parse(sources, diag), diag);
+            if (options.bareMetal() != null && p.functions().stream().noneMatch(f -> f.name.equals("main")))
+                diag.error(new Pos(sources.isEmpty() ? "<input>" : sources.getFirst().name(), 1, 1), "bare-metal mode needs a definition of 'main'");
             if (diag.hasErrors()) return new Result(diag.list(), null, null, List.of());
             Ir.Module m = Lower.lower(p);
             Optimizer.optimize(m, options.optimize());
