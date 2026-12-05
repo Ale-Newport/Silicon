@@ -157,8 +157,10 @@ silicon cc <files.sc...> [-O0|-O1] [-S] [-o out] [--nostdlib]
 Compiles SiliconC (see `docs/siliconc.md`). All files form one program, compiled together with the
 runtime libraries `lib/string.sc`, `lib/fmt.sc`, `lib/uart.sc` (`putchar`, `puts`, `getchar`) and
 `lib/csr.sc`, unless `--nostdlib`. The compiler's bare-metal mode adds `_start`: the stack starts at
-the top of the 16 MiB RAM of `silicon run` (`0x81000000`), `.bss` is zeroed, and `main`'s return
-value becomes the syscon exit code.
+the top of the 16 MiB RAM used by default by `silicon run` (`0x81000000`), `.bss` is zeroed, and
+`main`'s return value becomes the syscon exit code. When `silicon run` compiles a `.sc` file with
+`--ram SIZE`, it instead places the stack at `0x80000000 + SIZE`. A separate `silicon cc` invocation
+keeps the 16 MiB default.
 
 * Without `-S`, the assembly is assembled, linked with `lib/csr.s` at `0x80000000` and written as an
   ELF executable (default `a.out`).
@@ -228,10 +230,12 @@ broken.sc:2:12: error: undeclared identifier 'undefined_name'
 ## `silicon run`
 
 ```
-silicon run <file> [--max-cycles N] [--trace N] [-O0|-O1] [--rv64]
+silicon run <file> [--ram SIZE] [--max-cycles N] [--trace N] [-O0|-O1] [--rv64]
 ```
 
-Runs a program on a `RiscvMachine` (`docs/riscv.md`) with 16 MiB of RAM at `0x80000000`:
+Runs a program on a `RiscvMachine` (`docs/riscv.md`) with RAM at `0x80000000`. The default is
+`16M`; `--ram` accepts bytes or `K`, `M`, and `G` suffixes (for example `64M` or `64MiB`) in the
+range `1M` through `256M`:
 
 * an **ELF executable** is loaded as is; an **ELF object** is linked alone first;
 * a **`.s`/`.asm`** file is assembled (RV32, or RV64 with `--rv64`) and linked alone (no libraries);
@@ -397,8 +401,8 @@ y (y)                    1
 
 ## Limitations
 
-* `silicon run` has one fixed machine (one hart, 16 MiB RAM, UART, CLINT, syscon); there is no
-  option for more RAM or other devices, and the UART interrupt is not wired to the hart.
+* `silicon run` has one fixed machine (one hart, configurable RAM, UART, CLINT, syscon); there are
+  no options for other devices, and the UART interrupt is not wired to the hart.
 * `getchar` busy-waits; the EOT end-of-input marker means a raw `0x04` byte in the input also reads
   as end of input.
 * `cc` compiles all files as one translation unit (no separate compilation of SiliconC files) and
