@@ -29,8 +29,9 @@ final class Toolchain {
 
     /** Largest input file any command reads. */
     static final long MAX_INPUT = 64L << 20;
-    /** RAM of the machine {@code silicon run} creates; compiled programs put their stack at its top. */
+    /** Default RAM of the machine {@code silicon run} creates; compiled programs put their stack at its top. */
     static final int RAM_SIZE = 16 << 20;
+    static final int MIN_RAM_SIZE = 1 << 20, MAX_RAM_SIZE = 256 << 20;
     /** SiliconC runtime libraries compiled with every program unless {@code --nostdlib}. */
     static final List<String> STDLIB = List.of("lib/string.sc", "lib/fmt.sc", "lib/uart.sc", "lib/csr.sc");
 
@@ -98,11 +99,15 @@ final class Toolchain {
      * the {@code run} machine's RAM, exit through its syscon). Diagnostics go to stderr.
      */
     static String compile(List<Path> files, boolean optimize, boolean stdlib) throws IOException {
+        return compile(files, optimize, stdlib, RAM_SIZE);
+    }
+
+    static String compile(List<Path> files, boolean optimize, boolean stdlib, int ramSize) throws IOException {
         List<Source> sources = new ArrayList<>();
         for (Path f : files) sources.add(new Source(f.toString(), readText(f)));
         if (stdlib) for (String lib : STDLIB) sources.add(Source.resource(lib));
         SiliconC.Options level = optimize ? SiliconC.Options.O1 : SiliconC.Options.O0;
-        SiliconC.Result r = SiliconC.compile(sources, level.withBareMetal((int) (RiscvMachine.RAM_BASE + RAM_SIZE), (int) RiscvMachine.SYSCON_BASE));
+        SiliconC.Result r = SiliconC.compile(sources, level.withBareMetal((int) (RiscvMachine.RAM_BASE + ramSize), (int) RiscvMachine.SYSCON_BASE));
         r.diagnostics().forEach(System.err::println);
         if (!r.ok()) throw new SiliconCli.Failure(null, 1);
         return r.assembly();
@@ -121,7 +126,12 @@ final class Toolchain {
 
     /** Compiles, assembles and links SiliconC files into an ELF executable. */
     static byte[] buildC(List<Path> files, boolean optimize, boolean stdlib) throws IOException {
-        String asm = compile(files, optimize, stdlib);
+        return buildC(files, optimize, stdlib, RAM_SIZE);
+    }
+
+    /** Compiles, assembles and links SiliconC files using the supplied RAM size for the bare-metal stack top. */
+    static byte[] buildC(List<Path> files, boolean optimize, boolean stdlib, int ramSize) throws IOException {
+        String asm = compile(files, optimize, stdlib, ramSize);
         List<ObjectFile> objs = new ArrayList<>();
         objs.add(Assembler.assemble(files.getFirst() + ".s", asm, 32));
         objs.addAll(runtimeObjects(stdlib));
@@ -143,5 +153,33 @@ final class Toolchain {
     /** picocli converter for {@link #parseNumber}. */
     static final class Number implements CommandLine.ITypeConverter<Long> {
         @Override public Long convert(String value) { return parseNumber(value); }
+    }
+
+    /** Parses a RAM size as bytes or a decimal K/M/G amount, with an optional B or iB suffix. */
+    static int parseRamSize(String text) {
+        String s = text.trim().toLowerCase(Locale.ROOT).replace("_", "");
+        try {
+            if (s.endsWith("ib")) s = s.substring(0, s.length() - 2);
+            else if (s.endsWith("b")) s = s.substring(0, s.length() - 1);
+            long multiplier = 1;
+            if (!s.isEmpty()) {
+                char unit = s.charAt(s.length() - 1);
+                if (unit == 'k' || unit == 'm' || unit == 'g') {
+                    multiplier = unit == 'k' ? 1L << 10 : unit == 'm' ? 1L << 20 : 1L << 30;
+                    s = s.substring(0, s.length() - 1);
+                }
+            }
+            long bytes = Math.multiplyExact(Long.parseUnsignedLong(s), multiplier);
+            if (bytes < MIN_RAM_SIZE || bytes > MAX_RAM_SIZE)
+                throw new CommandLine.TypeConversionException("--ram must be between 1M and 256M");
+            return (int) bytes;
+        } catch (NumberFormatException | ArithmeticException e) {
+            throw new CommandLine.TypeConversionException("'" + text + "' is not a valid RAM size (use bytes, K, M or G)");
+        }
+    }
+
+    /** picocli converter for {@link #parseRamSize(String)}. */
+    static final class RamSize implements CommandLine.ITypeConverter<Integer> {
+        @Override public Integer convert(String value) { return parseRamSize(value); }
     }
 }

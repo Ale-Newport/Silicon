@@ -28,7 +28,7 @@ import picocli.CommandLine.Parameters;
 /** {@code silicon run}: runs an ELF executable, assembly or SiliconC program on the RISC-V machine. */
 @Command(name = "run", mixinStandardHelpOptions = true,
         description = {"Run a RISC-V ELF file, assembly (.s) or SiliconC (.sc) program on the RISC-V machine.",
-                "The machine has 16 MiB of RAM. The UART is connected to standard output and standard input "
+                "The machine has 16 MiB of RAM by default (see --ram). The UART is connected to standard output and standard input "
                         + "(an EOT byte, 0x04, follows the end of input).",
                 "Exit status: the guest's syscon exit code (low 8 bits), 124 when the cycle budget runs out, "
                         + "125 when the guest traps with no handler or waits forever, 1 for unusable input."})
@@ -47,6 +47,10 @@ final class RunCommand implements Callable<Integer> {
             description = "Guest cycle budget (default: ${DEFAULT-VALUE}).")
     long maxCycles;
 
+    @Option(names = "--ram", paramLabel = "SIZE", defaultValue = "16M", converter = Toolchain.RamSize.class,
+            description = "Guest RAM: bytes, or K/M/G with an optional B or iB suffix (default: 16M; range: 1M-256M).")
+    int ramSize;
+
     @Option(names = "--trace", paramLabel = "N", defaultValue = "0", description = "Print the first N executed instructions to stderr.")
     long trace;
 
@@ -63,9 +67,9 @@ final class RunCommand implements Callable<Integer> {
         if (maxCycles <= 0) throw new SiliconCli.Failure("--max-cycles must be positive", 2);
         if (trace < 0) throw new SiliconCli.Failure("--trace must not be negative", 2);
         if (level != 0 && level != 1) throw new SiliconCli.Failure("unsupported optimization level -O" + level + " (use -O0 or -O1)", 2);
-        ElfFile elf = ElfFile.parse(executable());
+        ElfFile elf = ElfFile.parse(executable(ramSize));
 
-        RiscvMachine m = new RiscvMachine(elf.xlen(), Toolchain.RAM_SIZE);
+        RiscvMachine m = new RiscvMachine(elf.xlen(), ramSize);
         ElfLoader.Program program = ElfLoader.load(elf, m.bus());
         RiscvCpu cpu = m.cpu();
         cpu.reset(program.entry());
@@ -104,9 +108,9 @@ final class RunCommand implements Callable<Integer> {
     }
 
     /** The ELF executable to run: the file itself, or built from an object, assembly or SiliconC source. */
-    private byte[] executable() throws IOException {
+    private byte[] executable(int ramSize) throws IOException {
         String ext = Toolchain.extension(file);
-        if (ext.equals("sc")) return Toolchain.buildC(List.of(file), level == 1, true);
+        if (ext.equals("sc")) return Toolchain.buildC(List.of(file), level == 1, true, ramSize);
         if (ext.equals("s") || ext.equals("asm"))
             return ElfWriter.executable(Linker.link(List.of(Assembler.assemble(file.toString(), Toolchain.readText(file), rv64 ? 64 : 32))));
         byte[] data = Toolchain.read(file);

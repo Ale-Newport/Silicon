@@ -2,6 +2,7 @@ package io.github.alenewport.silicon.cli;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import io.github.alenewport.silicon.cpu.riscv.RiscvMachine;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -88,6 +89,25 @@ class RunCommandTest {
                 trace: 80000004: 03450513  addi a0, a0, 52
                 trace: 80000008: 100002b7  lui t0, 0x10000
                 """, r.err());
+    }
+
+    @Test
+    void configuresRamAndTheBareMetalStackTop(@TempDir Path dir) throws Exception {
+        assertEquals(64 << 20, Toolchain.parseRamSize("64M"));
+        assertEquals(64 << 20, Toolchain.parseRamSize("64MiB"));
+        assertEquals(1 << 20, Toolchain.parseRamSize("1048576"));
+
+        Path sc = dir.resolve("exit.sc");
+        Files.writeString(sc, "int main() { return 0; }");
+        Cli.run("run", "--ram", "64M", sc.toString()).ok();
+
+        String assembly = Toolchain.compile(java.util.List.of(sc), false, true, 64 << 20);
+        int stackTop = (int) (RiscvMachine.RAM_BASE + (64L << 20));
+        assertTrue(assembly.contains("li sp, " + stackTop), assembly);
+
+        Cli.run("run", "--ram", "0", sc.toString()).fails(2, "--ram must be between 1M and 256M");
+        Cli.run("run", "--ram", "1G", sc.toString()).fails(2, "--ram must be between 1M and 256M");
+        Cli.run("run", "--ram", "lots", sc.toString()).fails(2, "is not a valid RAM size");
     }
 
     @Test
